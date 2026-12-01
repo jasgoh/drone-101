@@ -1,11 +1,13 @@
-/* Colours keep the Drones 101 palette: sand header, amber accent, cool light page.
+/* Drones 101: ink header, amber accent, cool light page.
    Fonts and the raised, pressable blocks follow the Lab 101 style. */
 :root{
-  --header:#E9D5BC; /* sand */
+  /* ink header: every header and tab colour lives here */
+  --header-bg:#1C2230; --header-line:#F6B027; --header-text:#FFFFFF; --logo:#F6B027;
+  --tab-bg:#2B3345; --tab-bg-hover:#3A4359; --tab-text:#F2EEE6; --tab-border:#48526A;
+  --tab-active-bg:#F6B027; --tab-active-text:#1C2230; --tab-focus:#2F6FE0;
   --s:1.3; --t:1.15; /* header is 30% taller; its text grows half as much */
   --content:80%; /* width of the page content on desktop, centred */
   --accent:#f2b134; --accent-fg:#17212d;
-  --select:#f2b134; --select-fg:#17212d; /* every selected tab, including the sub tabs inside the 3D viewer */
   --bg:#eef1f5; --card:#fbfcfd; --tint:#dfe7f0;
   --ink:#17212d; --mute:#5b6878; --line:#17212d; --ridge:#17212d;
   --stage:#e4ebf3; --grid:#cbd7e5; --chip:#27415f; --chip-fg:#fff;
@@ -32,21 +34,28 @@ button{font:inherit;color:inherit}
 .tac:active{translate:var(--o) var(--o);box-shadow:0 0 0 var(--ridge);transition-duration:.05s}
 .tac:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 
-/* ---- header: title and tabs on one row ---- */
-/* the header stays sand in both themes, so it keeps its own dark-on-light colours */
-header{--card:#fbfcfd;--ink:#17212d;--line:#17212d;--ridge:#17212d;background:var(--header);color:var(--ink);border-bottom:3px solid var(--line);flex:none}
+/* ---- header: title and tabs on one row (they wrap inside the bar if the window is too narrow) ---- */
+/* ink header: the same dark bar in both themes */
+header{background:var(--header-bg);color:var(--header-text);border-bottom:5px solid var(--header-line);flex:none}
 .hd{display:flex;align-items:center;gap:calc(20px*var(--s));padding-block:calc(14px*var(--s)) calc(8px*var(--s));flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:calc(14px*var(--t));flex:none}
-.mark{width:calc(44px*var(--t));height:calc(44px*var(--t));border-radius:50%;border:3px solid var(--ink);background:var(--accent);position:relative;flex:none}
-.mark::before,.mark::after{content:"";position:absolute;top:50%;width:calc(7px*var(--t));height:calc(7px*var(--t));border-radius:50%;background:var(--ink);transform:translateY(-50%)}
+.mark{width:calc(44px*var(--t));height:calc(44px*var(--t));border-radius:50%;border:3px solid #17212d;background:var(--logo);position:relative;flex:none}
+.mark::before,.mark::after{content:"";position:absolute;top:50%;width:calc(7px*var(--t));height:calc(7px*var(--t));border-radius:50%;background:#17212d;transform:translateY(-50%)}
 .mark::before{left:22%}.mark::after{right:22%}
-h1{margin:0;font:900 calc(2.1rem*var(--t))/1 var(--display);font-stretch:115%;letter-spacing:-.03em;text-transform:uppercase;white-space:nowrap}
+h1{margin:0;font:900 calc(2.1rem*var(--t))/1 var(--display);font-stretch:115%;letter-spacing:-.03em;text-transform:uppercase;white-space:nowrap;color:var(--header-text)}
 
-.tabs{flex:1;min-width:0;display:flex;gap:12px;overflow-x:auto;padding:6px 12px calc(12px*var(--s)) 4px;scrollbar-width:none}
-.tabs::-webkit-scrollbar{display:none}
+.tabs{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:12px;padding:6px 12px calc(12px*var(--s)) 4px}
 .tab{flex:none;padding:calc(.6rem*var(--s)) calc(.95rem*var(--t));font:800 calc(.85rem*var(--t))/1 var(--display);letter-spacing:.02em;text-transform:uppercase;white-space:nowrap}
-.tab[aria-selected="true"]{background:var(--select);color:var(--select-fg);translate:-3px -3px;box-shadow:7px 7px 0 var(--ridge)}
-.tab[aria-selected="true"]:active{translate:var(--o) var(--o);box-shadow:0 0 0 var(--ridge)}
+/* tab states on the ink bar (".hd .tab" outranks the shared pressable-block rules) */
+.hd .tab{background:var(--tab-bg);color:var(--tab-text);border:3px solid var(--tab-border);box-shadow:none;translate:0 0;
+  transition:translate .1s ease,background-color .15s,box-shadow .1s}
+.hd .tab:hover{background:var(--tab-bg-hover);translate:0 0;box-shadow:none}
+.hd .tab[aria-current="page"],.hd .tab[aria-current="page"]:hover{background:var(--tab-active-bg);color:var(--tab-active-text);border-color:var(--tab-active-bg);box-shadow:5px 5px 0 #000;translate:0 0}
+.hd .tab:active,.hd .tab[aria-current="page"]:active{translate:3px 3px;transition-duration:.1s}
+.hd .tab[aria-current="page"]:active{box-shadow:2px 2px 0 #000}
+.hd .tab:focus-visible{outline:3px solid var(--tab-focus);outline-offset:3px}
+/* mid-size screens (about 1280-1400 px): slightly tighter tabs so they stay on one row */
+@media (min-width:821px) and (max-width:1400px){.hd{gap:14px}.tabs{gap:6px;padding-right:6px}.hd .tab{padding-inline:calc(.5rem*var(--t));font-size:calc(.8rem*var(--t))}}
 
 /* ---- page area ---- */
 main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,380px);grid-template-rows:minmax(0,1fr);gap:22px;padding-block:20px 24px;padding-right:max(26px,env(safe-area-inset-right,0px))}
