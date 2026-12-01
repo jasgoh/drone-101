@@ -14,6 +14,9 @@ const MODEL_SLUGS = ["start-here"];
 // MODEL_LIFT: moves the drone up as a share of the viewer height. 0.09 centres it. 0 = original position.
 const MODEL_ZOOM = 1.35;
 const MODEL_LIFT = 0.09;
+// Colour of the selected tab AND the selected button inside the viewer (e.g. Freestyle).
+// Keep it the same as --select in globals.css.
+const SELECT_COLOR = "#e3562a";
 
 // Small changes applied to the viewer file when it loads (the uploaded file itself is not edited).
 const MODEL_PATCHES = [
@@ -31,7 +34,7 @@ const MODEL_PATCHES = [
   ],
   [
     "</head>",
-    "<style>#legend{display:none!important}</style></head>",
+    `<style>#legend{display:none!important}.build.on{background:${SELECT_COLOR}!important;border-color:#111317!important;color:#fff!important}</style></head>`,
   ],
   [
     "controls.enabled = !on;",
