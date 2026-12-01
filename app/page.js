@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { FALLBACK } from "../data/sections";
 
-// Sections that show the 3D model viewer instead of the simple drawing.
+// Sections that show the 3D model viewer (full width, no side panel).
 // The file lives in the repo at public/mark5-fpv-drone.html
 const MODEL_SRC = "/mark5-fpv-drone.html";
 const MODEL_SLUGS = ["start-here"];
@@ -73,7 +73,7 @@ export default function Home() {
         </div>
       </nav>
 
-      <main className="pad">
+      <main className={"pad" + (showModel ? " full" : "")}>
         <section className="card stage" aria-label="Workbench">
           <div className="sh">
             <div className="ic" aria-hidden="true">✦</div>
@@ -96,7 +96,7 @@ export default function Home() {
           </div>
         </section>
 
-        <aside className="card panel" aria-live="polite">
+        <aside className="card panel" aria-live="polite" hidden={showModel}>
           <div className="ph">
             <div className="bn">{String(i + 1).padStart(2, "0")}</div>
             <div><div className="eyebrow">Section {i + 1} of {sections.length}</div><h2>{x.title}</h2></div>
