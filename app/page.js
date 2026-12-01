@@ -3,6 +3,11 @@ import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { FALLBACK } from "../data/sections";
 
+// Sections that show the 3D model viewer instead of the simple drawing.
+// The file lives in the repo at public/mark5-fpv-drone.html
+const MODEL_SRC = "/mark5-fpv-drone.html";
+const MODEL_SLUGS = ["start-here"];
+
 function Drone() {
   return (
     <svg className="drone" viewBox="0 0 600 400" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Top-down quadcopter diagram">
@@ -41,6 +46,7 @@ export default function Home() {
 
   const x = sections[i];
   const last = sections.length - 1;
+  const showModel = MODEL_SLUGS.includes(x.slug);
 
   return (
     <>
@@ -72,12 +78,21 @@ export default function Home() {
           <div className="sh">
             <div className="ic" aria-hidden="true">✦</div>
             <div><h2>Workbench</h2><small>Section {i + 1} · {x.subtitle}</small></div>
+            {showModel && (
+              <a className="open-full" href={MODEL_SRC} target="_blank" rel="noreferrer">Open full screen ↗</a>
+            )}
           </div>
-          <div className={"view" + (paused ? " paused" : "")}>
-            <Drone />
-            <div className="ctl">
-              <button type="button" aria-label="Pause rotors" onClick={() => setPaused(!paused)}>{paused ? "▶" : "❚❚"}</button>
-            </div>
+          <div className={"view" + (paused ? " paused" : "") + (showModel ? " has-model" : "")}>
+            {showModel ? (
+              <iframe className="model" src={MODEL_SRC} title="GEPRC Mark5 HD O3 3D model" loading="lazy" />
+            ) : (
+              <>
+                <Drone />
+                <div className="ctl">
+                  <button type="button" aria-label="Pause rotors" onClick={() => setPaused(!paused)}>{paused ? "▶" : "❚❚"}</button>
+                </div>
+              </>
+            )}
           </div>
         </section>
 
