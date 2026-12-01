@@ -17,8 +17,8 @@ const MODEL_LIFT = 0.09;
 // EXPLODE_ZOOM: how far the camera pulls back in Exploded view so every part and label fits.
 // Raise it if parts are cut off, lower it to see the exploded drone bigger. (Original viewer: 0.45)
 const EXPLODE_ZOOM = 0.7;
-// Colour of the selected tab AND the selected button inside the viewer (e.g. Freestyle).
-// Keep it the same as --select in globals.css.
+// Colour of every selected tab, including the sub tabs inside the viewer
+// (Freestyle / Racing..., Showcase / X-Ray). Keep it the same as --select in globals.css.
 const SELECT_COLOR = "#e3562a";
 
 // Small changes applied to the viewer file when it loads (the uploaded file itself is not edited).
@@ -37,7 +37,7 @@ const MODEL_PATCHES = [
   ],
   [
     "</head>",
-    `<style>#legend{display:none!important}.build.on{background:${SELECT_COLOR}!important;border-color:#111317!important;color:#fff!important}</style></head>`,
+    `<style>#legend{display:none!important}.build.on,#views button.on,#envs button.on{background:${SELECT_COLOR}!important;border-color:#111317!important;color:#fff!important}</style></head>`,
   ],
   // Exploded view: pull the camera back further and fade out the upward shift
   [
