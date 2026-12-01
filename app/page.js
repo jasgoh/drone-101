@@ -14,6 +14,9 @@ const MODEL_SLUGS = ["start-here"];
 // MODEL_LIFT: moves the drone up as a share of the viewer height. 0.09 centres it. 0 = original position.
 const MODEL_ZOOM = 1.35;
 const MODEL_LIFT = 0.09;
+// EXPLODE_ZOOM: how far the camera pulls back in Exploded view so every part and label fits.
+// Raise it if parts are cut off, lower it to see the exploded drone bigger. (Original viewer: 0.45)
+const EXPLODE_ZOOM = 0.7;
 // Colour of the selected tab AND the selected button inside the viewer (e.g. Freestyle).
 // Keep it the same as --select in globals.css.
 const SELECT_COLOR = "#e3562a";
@@ -35,6 +38,15 @@ const MODEL_PATCHES = [
   [
     "</head>",
     `<style>#legend{display:none!important}.build.on{background:${SELECT_COLOR}!important;border-color:#111317!important;color:#fff!important}</style></head>`,
+  ],
+  // Exploded view: pull the camera back further and fade out the upward shift
+  [
+    "const z = 1 + 0.45 * expE, off =",
+    `const z = 1 + ${EXPLODE_ZOOM} * expE, off =`,
+  ],
+  [
+    "controls.target.y += 110 * (expE - prev); camera.position.copy(controls.target).add(off);",
+    "controls.target.y += 110 * (expE - prev); camera.position.copy(controls.target).add(off); if (window.__vo) camera.setViewOffset(innerWidth, innerHeight, 0, window.__vo.y * (1 - expE), innerWidth, innerHeight);",
   ],
   [
     "controls.enabled = !on;",
