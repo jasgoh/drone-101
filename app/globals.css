@@ -30,6 +30,7 @@ nav{background:var(--tabs);border-bottom:1px solid var(--line)}
 .tab[aria-selected="true"] .n{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
 .tab:focus-visible,.btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,380px);gap:16px;padding-block:16px}
+main.full{grid-template-columns:minmax(0,1fr)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;min-width:0}
 .stage{display:flex;flex-direction:column;overflow:hidden}
 h2{font:700 26px/1 var(--display);letter-spacing:.04em;text-transform:uppercase;margin:0}
@@ -50,6 +51,7 @@ h2{font:700 26px/1 var(--display);letter-spacing:.04em;text-transform:uppercase;
 @keyframes spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.prop{animation:none}}
 .panel{padding:18px;display:flex;flex-direction:column;gap:14px}
+.panel[hidden]{display:none}
 .ph{display:flex;gap:12px;align-items:center}
 .bn{width:44px;height:44px;border-radius:50%;background:var(--accent);color:var(--accent-fg);display:grid;place-items:center;font:700 18px var(--mono);flex:none}
 .eyebrow,.lbl{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute);font-weight:600}
