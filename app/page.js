@@ -8,6 +8,29 @@ import { FALLBACK } from "../data/sections";
 const MODEL_SRC = "/mark5-fpv-drone.html";
 const MODEL_SLUGS = ["start-here"];
 
+// The viewer fits the drone with generous margins. This makes it fill more of the frame.
+// MODEL_ZOOM: raise it to make the drone bigger (1.0 = original, 1.5 = very large), lower it to shrink.
+const MODEL_ZOOM = 1.35;
+const FIT_OLD = "const wantW = half * 2 * 1.15, wantH = (H - 150) * 0.86;";
+const FIT_NEW = `const wantW = half * 2 * 1.15 * ${MODEL_ZOOM}, wantH = (H - 150) * 0.86 * ${MODEL_ZOOM};`;
+
+function ModelFrame() {
+  const [doc, setDoc] = useState(undefined); // undefined = loading, null = failed, string = ready
+
+  useEffect(() => {
+    let alive = true;
+    fetch(MODEL_SRC)
+      .then((r) => (r.ok ? r.text() : Promise.reject(new Error("load failed"))))
+      .then((t) => alive && setDoc(t.replace(FIT_OLD, FIT_NEW)))
+      .catch(() => alive && setDoc(null));
+    return () => { alive = false; };
+  }, []);
+
+  if (doc === undefined) return null;
+  const props = doc ? { srcDoc: doc } : { src: MODEL_SRC };
+  return <iframe className="model" title="GEPRC Mark5 HD O3 3D model" {...props} />;
+}
+
 function Drone() {
   return (
     <svg className="drone" viewBox="0 0 600 400" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Top-down quadcopter diagram">
@@ -55,23 +78,16 @@ export default function Home() {
           <div className="logo" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="#2a2210" strokeWidth="2" strokeLinecap="round"><circle cx="5" cy="5" r="3" /><circle cx="19" cy="5" r="3" /><circle cx="5" cy="19" r="3" /><circle cx="19" cy="19" r="3" /><path d="M7 7l10 10M17 7L7 17" /></svg>
           </div>
-          <h1>Drone 101</h1>
-          <span className="by">Build your first quadcopter</span>
-          <span className="sp" />
-          <span className="pill">Flight controller</span>
-          <button className="pill on" type="button">Betaflight F4</button>
+          <h1>Drones 101</h1>
+          <div className="tabs" role="tablist">
+            {sections.map((s, n) => (
+              <button key={s.slug} type="button" role="tab" className="tab" aria-selected={n === i} onClick={() => setI(n)}>
+                <span className="n">{n + 1}</span>{s.tab}
+              </button>
+            ))}
+          </div>
         </div>
       </header>
-
-      <nav>
-        <div className="tabs pad" role="tablist">
-          {sections.map((s, n) => (
-            <button key={s.slug} type="button" role="tab" className="tab" aria-selected={n === i} onClick={() => setI(n)}>
-              <span className="n">{n + 1}</span>{s.tab}
-            </button>
-          ))}
-        </div>
-      </nav>
 
       <main className={"pad" + (showModel ? " full" : "")}>
         <section className="card stage" aria-label="Workbench">
@@ -86,7 +102,7 @@ export default function Home() {
             style={showModel ? { marginTop: 12 } : undefined}
           >
             {showModel ? (
-              <iframe className="model" src={MODEL_SRC} title="GEPRC Mark5 HD O3 3D model" loading="lazy" />
+              <ModelFrame />
             ) : (
               <>
                 <Drone />
@@ -118,7 +134,7 @@ export default function Home() {
       <footer>
         <div className="ft pad">
           <button className="btn back" type="button" style={{ visibility: i ? "visible" : "hidden" }} onClick={() => setI(i - 1)}>← Back</button>
-          <div className="prog"><span>{i + 1} / {sections.length}</span><div className="bar"><i style={{ width: ((i + 1) / sections.length) * 100 + "%" }} /></div></div>
+          <div className="prog"><span>{x.tab} · {i + 1} / {sections.length}</span><div className="bar"><i style={{ width: ((i + 1) / sections.length) * 100 + "%" }} /></div></div>
           <button className="btn next" type="button" onClick={() => setI(Math.min(last, i + 1))}>
             {i < last ? "Next: " + sections[i + 1].tab + " →" : "Finish ✓"}
           </button>
