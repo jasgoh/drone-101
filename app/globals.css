@@ -3,6 +3,7 @@
 :root{
   --header:#4b6785; --header-fg:#f2f6fa;
   --accent:#f2b134; --accent-fg:#17212d;
+  --select:#e3562a; /* colour of every selected tab, including the sub tabs inside the 3D viewer */
   --bg:#eef1f5; --card:#fbfcfd; --tint:#dfe7f0;
   --ink:#17212d; --mute:#5b6878; --line:#17212d; --ridge:#17212d;
   --stage:#e4ebf3; --grid:#cbd7e5; --chip:#27415f; --chip-fg:#fff;
@@ -38,11 +39,11 @@ header{background:var(--header);color:var(--header-fg);border-bottom:3px solid v
 .mark::before{left:9px}.mark::after{right:9px}
 h1{margin:0;font:900 2.1rem/1 var(--display);font-stretch:115%;letter-spacing:-.03em;text-transform:uppercase;white-space:nowrap}
 
-/* every tab is amber; the selected one sits higher */
+/* tabs are white; the selected one turns orange-red and sits higher */
 .tabs{flex:1;min-width:0;display:flex;gap:12px;overflow-x:auto;padding:6px 12px 12px 4px;scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
-.tab{flex:none;padding:.6rem .95rem;font:800 .85rem/1 var(--display);letter-spacing:.02em;text-transform:uppercase;white-space:nowrap;background:var(--accent);color:var(--accent-fg)}
-.tab[aria-selected="true"]{translate:-3px -3px;box-shadow:7px 7px 0 var(--ridge)}
+.tab{flex:none;padding:.6rem .95rem;font:800 .85rem/1 var(--display);letter-spacing:.02em;text-transform:uppercase;white-space:nowrap}
+.tab[aria-selected="true"]{background:var(--select);color:#fff;translate:-3px -3px;box-shadow:7px 7px 0 var(--ridge)}
 .tab[aria-selected="true"]:active{translate:var(--o) var(--o);box-shadow:0 0 0 var(--ridge)}
 
 /* ---- page area ---- */
