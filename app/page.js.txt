@@ -178,10 +178,20 @@ ${FLIGHT_BAR_CSS}</style></head>`,
   ],
 ];
 
+// Drone Basics lesson: only the site's colour on selected buttons and the larger flight bar.
+const BASICS_PATCHES = [
+  [
+    "</head>",
+    `<style>html.db .dbsec.on,#views button.on,#envs button.on{background:${SELECT_COLOR}!important;color:#17212d!important;border-color:#111317!important}html.db .dbsec.on small{color:#17212d!important}
+${FLIGHT_BAR_CSS}</style></head>`,
+  ],
+];
+
 // Tabs that show a full-width interactive viewer instead of the workbench and side panel.
 // Each file lives in the repo's public folder.
 const VIEWERS = {
   "start-here": { src: "/mark5-fpv-drone.html", title: "GEPRC Mark5 HD O3 3D model", patches: MARK5_PATCHES },
+  "drone-basics": { src: "/drone-basics.html", title: "Drone basics lesson", patches: BASICS_PATCHES },
   "pid-tuning": { src: "/pid-tuning.html", title: "PID tuning lesson", patches: PID_PATCHES },
 };
 
