@@ -228,9 +228,19 @@
   #dbctl .pedals { display: flex; align-items: flex-end; gap: 26px; padding: 0; background: none; border: 0; }
   #dbctl .pedal { appearance: none; border: 0; background: none; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none;
     font: 700 10px system-ui, -apple-system, Segoe UI, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: #111317; }
-  #dbctl .pedal svg { display: block; transform: translateY(calc(var(--p, 0) * 7px)); transform-origin: 50% 100%; transition: transform .07s linear, filter .07s; filter: drop-shadow(0 calc(6px - var(--p, 0) * 5px) 4px rgba(0,0,0,.35)); }
+  #dbctl .pedal svg.pd { display: block; position: relative; transform: translateY(calc(var(--p, 0) * 12px)); transform-origin: 50% 100%; transition: transform .07s linear, filter .07s; filter: drop-shadow(0 calc(6px - var(--p, 0) * 5px) 4px rgba(0,0,0,.35)); }
   /* same size in both modes ("PID drives" shows them moving on their own; "You drive" lets you press them) */
   #dbctl .pedal.brake svg { width: 150px; height: 150px; } #dbctl .pedal.gas svg { width: 70px; height: 176px; }
+  /* ghost: a faint grey dashed outline where the pad rests, so you can see how far it has gone down */
+  #dbctl .pedal .pw { position: relative; display: block; }
+  #dbctl .pedal svg.ghost { position: absolute; left: 0; top: 0; filter: none; transform: none; }
+  /* meter: a bar beside each pedal that fills as it is pressed */
+  #dbctl .pedal .prow { display: flex; align-items: flex-end; gap: 10px; }
+  #dbctl .pedal .meter { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+  #dbctl .pedal .mbar { position: relative; width: 14px; height: 120px; border: 2px solid #3a3e45; border-radius: 9px; background: #eceef2; overflow: hidden; }
+  #dbctl .pedal .mbar i { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--p, 0) * 100%); transition: height .07s linear; }
+  #dbctl .pedal.brake .mbar i { background: #d6331c; } #dbctl .pedal.gas .mbar i { background: #22a05a; }
+  #dbctl .pedal .mpc { font: 700 11px ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0; color: #3a3e45; min-width: 4ch; text-align: center; }
   #dbctl .pedal span { font-size: 11.5px; }
   #dbctl .pedals { gap: 34px; } #dbctl .pedals.show .pedal { cursor: default; pointer-events: none; }
   /* the pedal row sits at the bottom, between Back and Next step */
@@ -2486,10 +2496,13 @@ const DB = (() => {
       + '<rect x="4" y="46" width="112" height="66" rx="9" fill="#1b1d20" stroke="#0b0c0d" stroke-width="2"/><rect x="7" y="48" width="106" height="8" rx="4" fill="#34383e"/><g fill="#08090a">' + RIBS(12, 58, 96, 46, 12) + '</g></svg>';
     const PEDAL_G = '<svg viewBox="0 0 56 140" aria-hidden="true"><rect x="23" y="0" width="10" height="44" rx="4" fill="#17191c"/><rect x="25" y="0" width="2" height="44" fill="#4a4f57"/>'
       + '<rect x="4" y="38" width="48" height="98" rx="9" fill="#1b1d20" stroke="#0b0c0d" stroke-width="2"/><rect x="7" y="40" width="42" height="8" rx="4" fill="#34383e"/><g fill="#08090a">' + RIBS(9, 50, 38, 80, 5) + '</g></svg>';
-    const PEDALS = live => `<div class="pedals ${live ? 'live' : 'show'}"${live ? '' : ' title="The pedals PID is pressing right now"'}><button type="button" class="pedal brake" data-pedal="brake"${live ? '' : ' tabindex="-1"'} aria-label="Brake" aria-pressed="false">${PEDAL_B}<span>Brake</span></button><button type="button" class="pedal gas" data-pedal="gas"${live ? '' : ' tabindex="-1"'} aria-label="Accelerator" aria-pressed="false">${PEDAL_G}<span>Accelerator</span></button></div>`;
+    const GHOST_B = '<svg class="ghost" viewBox="0 0 120 120" aria-hidden="true"><rect x="4" y="46" width="112" height="66" rx="9" fill="rgba(120,124,132,.10)" stroke="#a9adb5" stroke-width="2" stroke-dasharray="6 5"/></svg>';
+    const GHOST_G = '<svg class="ghost" viewBox="0 0 56 140" aria-hidden="true"><rect x="4" y="38" width="48" height="98" rx="9" fill="rgba(120,124,132,.10)" stroke="#a9adb5" stroke-width="2" stroke-dasharray="6 5"/></svg>';
+    const PCELL = (ghost, svg) => `<span class="prow"><span class="pw">${ghost}${svg.replace('<svg ', '<svg class="pd" ')}</span><span class="meter"><span class="mbar"><i></i></span><span class="mpc">0%</span></span></span>`;
+    const PEDALS = live => `<div class="pedals ${live ? 'live' : 'show'}"${live ? '' : ' title="The pedals PID is pressing right now"'}><button type="button" class="pedal brake" data-pedal="brake"${live ? '' : ' tabindex="-1"'} aria-label="Brake" aria-pressed="false">${PCELL(GHOST_B, PEDAL_B)}<span>Brake</span></button><button type="button" class="pedal gas" data-pedal="gas"${live ? '' : ' tabindex="-1"'} aria-label="Accelerator" aria-pressed="false">${PCELL(GHOST_G, PEDAL_G)}<span>Accelerator</span></button></div>`;
     function updatePedals() { const box = document.getElementById('dbctl'); if (!box) return;
       const g = st.drive ? PED.gas : Math.max(0, Math.min(1, C.u / 3)), b = st.drive ? PED.brake : Math.max(0, Math.min(1, -C.u / 5));
-      [['gas', g], ['brake', b]].forEach(([k, val]) => { const el = box.querySelector(`[data-pedal="${k}"]`); if (el) { el.style.setProperty('--p', val.toFixed(2)); el.setAttribute('aria-pressed', String(val > 0.05)); } }); }
+      [['gas', g], ['brake', b]].forEach(([k, val]) => { const el = box.querySelector(`[data-pedal="${k}"]`); if (el) { el.style.setProperty('--p', val.toFixed(2)); el.setAttribute('aria-pressed', String(val > 0.05)); const pc = el.querySelector('.mpc'); if (pc) pc.textContent = Math.round(val * 100) + '%'; } }); }
     const pedKey = c => c === 'ArrowUp' || c === 'KeyW' ? 'gas' : c === 'ArrowDown' || c === 'KeyS' ? 'brake' : null;
     document.addEventListener('pointerdown', e => { const p = e.target.closest && e.target.closest('#dbctl .pedals.live [data-pedal]'); if (!p || !ACTIVE || !st.drive) return;
       e.preventDefault(); PED[p.dataset.pedal] = 1; PTR[e.pointerId] = p.dataset.pedal; try { p.setPointerCapture(e.pointerId); } catch (err) {} });
