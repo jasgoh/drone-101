@@ -10,11 +10,11 @@ import CardArt from "./CardArt";
 // KEEP_CLEAR: false = always use DRONE_SPAN, even if the propellers pass over text while it spins.
 //   true = shrink the drone just enough that no part of it ever covers text or buttons.
 // EXPLODE_ZOOM: how far the camera pulls back in Exploded view so every part and label fits.
-//   Raise it if parts are cut off, lower it to see the exploded drone bigger. (Original viewer: 0.45)
+//   Raise it if parts or labels get cut off, lower it to see the exploded drone bigger. (Original viewer: 0.45)
 // SELECT_COLOR: every selected button inside the viewers. Keep it the same as --tab-active-bg in globals.css.
 const DRONE_SPAN = 0.6;
 const KEEP_CLEAR = false;
-const EXPLODE_ZOOM = 0.95;
+const EXPLODE_ZOOM = 0.25;
 const SELECT_COLOR = "#F6B027";
 
 // Text and controls the drone must never cover (used when KEEP_CLEAR is true).
@@ -81,10 +81,17 @@ function fitPanel() {
 const resetFit = () => { if (!flying && expTarget === 0 && expP === 0 && FOCUS < 0) { camTw = null; fitStudioCam(); } };
 renderer.domElement.addEventListener('dblclick', resetFit);
 if (document.fonts) document.fonts.ready.then(() => setTimeout(resetFit, 50));
+// Exploded view: labels on/off. With labels off, clicking a part zooms to it and shows just its label.
+const lblBtn = document.getElementById('lblBtn');
+let lblOn = true; try { lblOn = localStorage.getItem('d101-labels') !== 'off'; } catch (e) {}
+const setLbl = on => { lblOn = on; document.documentElement.classList.toggle('nolabels', !on); lblBtn.setAttribute('aria-pressed', String(on));
+  lblBtn.querySelector('b').textContent = on ? 'On' : 'Off'; try { localStorage.setItem('d101-labels', on ? 'on' : 'off'); } catch (e) {} };
+lblBtn.addEventListener('click', e => { setLbl(!lblOn); e.currentTarget.blur(); });
+setLbl(lblOn);
 function fitStudioCam() { return fitPanel();`;
 
 // Layout rules added to the viewer: description and footnote always shown, slightly tighter type when the
-// viewer is short (so the footnote stays above Fly it), and the selected-button colour.
+// viewer is short (so the footnote stays above Fly it), the selected-button colour, and the labels switch.
 const MARK5_CSS = `<style>
 #legend{display:none!important}
 #xfocus{top:auto!important;bottom:28px!important}
@@ -100,18 +107,27 @@ html.tighter #hud .sec{margin:10px 0 6px!important;padding-top:8px!important} ht
 html.tighter .spec b{font-size:28px!important} html.tighter .spec{padding:6px 0 4px!important} html.tighter #specs .fine{margin-top:6px!important}
 .build.on,#views button.on,#envs button.on{background:${SELECT_COLOR}!important;border-color:#111317!important;color:#17212d!important}
 .build.on .bn{color:#17212d!important}
+#lblBtn{position:fixed;top:30px;right:44px;z-index:6;display:none;align-items:center;gap:8px;padding:7px 8px 7px 14px;border:1px solid #111317;border-radius:999px;background:#fff;color:#111317;font:600 12.5px system-ui,-apple-system,Segoe UI,sans-serif;cursor:pointer}
+#lblBtn b{min-width:34px;padding:3px 9px;border-radius:999px;background:#e6e7ea;font-weight:700;text-align:center}
+#lblBtn[aria-pressed="true"] b{background:${SELECT_COLOR};color:#17212d}
+#lblBtn:focus-visible{outline:3px solid #2F6FE0;outline-offset:3px}
+body.exploded:not(.flying) #lblBtn{display:inline-flex}
+html.nolabels #xlabels:not(:has(#xfocus.on)) :is(.xl,path,circle){opacity:0!important;pointer-events:none!important}
 </style></head>`;
 
 // Small changes applied to the Mark5 viewer when it loads (the uploaded file itself is not edited).
 const MARK5_PATCHES = [
   ["function fitStudioCam() {", MARK5_FIT],
   ["</head>", MARK5_CSS],
+  // Exploded view: the labels on/off switch (top right, where Showcase / X-Ray sits), kept clear of the labels
+  ['<div id="views">', '<button id="lblBtn" type="button" aria-pressed="true">Labels <b>On</b></button><div id="views">'],
+  ["const ui = [expBtnEl, xFocusEl].map(", "const ui = [expBtnEl, xFocusEl, document.getElementById('lblBtn')].map("],
   // X-Ray / Showcase switch: refit once the view has changed
   [
     "document.querySelectorAll('#views button').forEach(b => (b.onclick = () => { setView(b.dataset.view); b.blur(); }));",
     "document.querySelectorAll('#views button').forEach(b => (b.onclick = () => { setView(b.dataset.view); b.blur(); setTimeout(() => { if (!flying && expTarget === 0 && expP === 0 && FOCUS < 0) fitStudioCam(); }, 420); }));",
   ],
-  // Exploded view: pull the camera back further, fade the centring offset out, and refit once it has closed
+  // Exploded view: pull the camera back, fade the centring offset out, and refit once it has closed
   [
     "const z = 1 + 0.45 * expE, off =",
     `const z = 1 + ${EXPLODE_ZOOM} * expE, off =`,
@@ -127,11 +143,30 @@ const MARK5_PATCHES = [
   ],
 ];
 
-// Small changes applied to the PID lesson when it loads: selected buttons use the site's colour.
+// ---------------------------------------------------------------- PID tuning lesson
+// PID_ZOOM: how close the camera sits to each scene. 1 = original (kept), smaller = closer, so the animation looks bigger.
+// PID_RIGHT_TOP: where the numbers on the right start, in px from the top (original 70).
+const PID_ZOOM = 1;
+const PID_RIGHT_TOP = 20;
+const PID_CARD_WIDTH = 228; // width of the white explainer card on the right (original 262)
+const PID_CHART_H = 140;   // height of the charts inside that card (original 96)
+
+// Small changes applied to the PID lesson when it loads: the right-hand numbers moved up, a narrower and taller
+// white explainer card with taller charts, the camera distance setting, and the site's colour on selected buttons.
 const PID_PATCHES = [
+  // taller charts in the white card (original heights 96 and 112)
+  ["const W = 236, Hh = 96,", `const W = 236, Hh = ${PID_CHART_H},`],
+  ["const W = 236, Hh = 112,", `const W = 236, Hh = ${PID_CHART_H + 16},`],
+  [
+    "sph.radius += (camGoal.r - sph.radius) * k;",
+    `sph.radius += (camGoal.r * ${PID_ZOOM} - sph.radius) * k;`,
+  ],
   [
     "</head>",
-    `<style>html.db .dbsec.on,#views button.on,#envs button.on{background:${SELECT_COLOR}!important;color:#17212d!important;border-color:#111317!important}html.db .dbsec.on small{color:#17212d!important}</style></head>`,
+    `<style>html.db .dbsec.on,#views button.on,#envs button.on{background:${SELECT_COLOR}!important;color:#17212d!important;border-color:#111317!important}html.db .dbsec.on small{color:#17212d!important}
+#dbspecs{top:${PID_RIGHT_TOP}px!important} #dbspecs .spec{padding:7px 0 6px!important} #dbspecs .spec b{font-size:34px!important}
+#dbcard{width:${PID_CARD_WIDTH}px!important;max-height:calc(100vh - ${PID_RIGHT_TOP + 376}px)!important}
+html:has(#dbtop:not(:empty)) #dbspecs{top:${PID_RIGHT_TOP + 52}px!important} html:has(#dbtop:not(:empty)) #dbcard{max-height:calc(100vh - ${PID_RIGHT_TOP + 428}px)!important}</style></head>`,
   ],
 ];
 
