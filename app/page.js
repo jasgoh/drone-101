@@ -5,44 +5,122 @@ import { FALLBACK } from "../data/sections";
 import { CARDS } from "../data/cards";
 import CardArt from "./CardArt";
 
-// MODEL_ZOOM: raise it to make the drone bigger (1.0 = original, 1.5 = very large), lower it to shrink.
-// MODEL_LIFT: moves the drone up as a share of the viewer height. 0.09 centres it. 0 = original position.
-const MODEL_ZOOM = 0.95;
-const MODEL_LIFT = 0.09;
+// ---------------------------------------------------------------- Mark5 showcase viewer
+// DRONE_SPAN: how wide the drone (propeller tips included) is, as a share of the panel width. 0.6 = 60%.
+// KEEP_CLEAR: false = always use DRONE_SPAN, even if the propellers pass over text while it spins.
+//   true = shrink the drone just enough that no part of it ever covers text or buttons.
 // EXPLODE_ZOOM: how far the camera pulls back in Exploded view so every part and label fits.
-// Raise it if parts are cut off, lower it to see the exploded drone bigger. (Original viewer: 0.45)
+//   Raise it if parts are cut off, lower it to see the exploded drone bigger. (Original viewer: 0.45)
+// SELECT_COLOR: every selected button inside the viewers. Keep it the same as --tab-active-bg in globals.css.
+const DRONE_SPAN = 0.6;
+const KEEP_CLEAR = false;
 const EXPLODE_ZOOM = 0.95;
-// Colour of every selected tab, including the sub tabs inside the viewer
-// (Freestyle / Racing..., Showcase / X-Ray, PID sections). Keep it the same as --tab-active-bg in globals.css.
 const SELECT_COLOR = "#F6B027";
+
+// Text and controls the drone must never cover (used when KEEP_CLEAR is true).
+const PROTECT = "#hud .eyebrow, #hud h1, #hud .tag, #hud .sec, #swatches, .build, #views, .spec, #specs .fine, #expBtn, #cta, #bar";
+
+// Fits the camera so the drone spans DRONE_SPAN of the panel, centred in it. With KEEP_CLEAR it also backs off
+// just enough that no part of the drone (at any angle of its spin) covers the text or buttons. Runs inside the viewer.
+const MARK5_FIT = `
+function fitPanel() {
+  if (!XR) return;
+  const W = innerWidth, H = innerHeight, root = document.documentElement, el = id => document.getElementById(id);
+  // keep the footnote clear of Fly it and the build buttons clear of Exploded view: tighten the type if they would touch
+  root.classList.remove('tight', 'tighter');
+  const clash = () => { const s = el('specs').getBoundingClientRect(), c = el('cta').getBoundingClientRect(), h = el('hud').getBoundingClientRect(), x = el('expBtn').getBoundingClientRect();
+    return s.bottom > c.top - 14 || h.bottom > x.top - 14; };
+  if (clash()) { root.classList.add('tight'); if (clash()) root.classList.add('tighter'); }
+  // centre: middle of the panel across, halfway between the top of the text and the hint down
+  const hud = el('hud').getBoundingClientRect(), hint = el('bar').getBoundingClientRect();
+  const cx = W / 2, cy = (hud.top + hint.top) / 2;
+  // the drone spins about its vertical axis, so measure it that way: for each height band, its widest radius
+  XR.updateMatrixWorld(true);
+  const c = new THREE.Box3().setFromObject(XR).getCenter(new THREE.Vector3()), v = new THREE.Vector3(), pts = [];
+  let y0 = 1e9, y1 = -1e9, rMax = 0;
+  XR.traverseVisible(o => { const pos = o.isMesh && o.geometry && o.geometry.attributes.position; if (!pos) return;
+    for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).sub(c);
+      const r = Math.hypot(v.x, v.z); pts.push(v.y, r); if (v.y < y0) y0 = v.y; if (v.y > y1) y1 = v.y; if (r > rMax) rMax = r; } });
+  if (!rMax) return;
+  const NB = 16, bins = Array.from({ length: NB }, (_, i) => ({ lo: y0 + (y1 - y0) * i / NB, hi: y0 + (y1 - y0) * (i + 1) / NB, r: 0 }));
+  for (let i = 0; i < pts.length; i += 2) { const b = bins[Math.min(NB - 1, Math.floor((pts[i] - y0) / (y1 - y0 + 1e-9) * NB))]; if (pts[i + 1] > b.r) b.r = pts[i + 1]; }
+  const dir = camera.position.clone().sub(controls.target).normalize(), sinP = Math.max(0, dir.y), cosP = Math.sqrt(1 - sinP * sinP);
+  const tanF = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+  const prot = [...document.querySelectorAll(${JSON.stringify(PROTECT)})].map(e => e.getBoundingClientRect()).filter(r => r.width && r.height);
+  // seen from the camera, each height band of the spinning drone sweeps a ring; project those rings exactly
+  // (perspective included) and make sure none of them touches a protected box
+  const cam = camera.clone(), P = new THREE.Vector3(), N = 48;
+  const segHits = (x1, y1, x2, y2, L, T, R, B) => {                                   // does a segment cross a box?
+    let t0 = 0, t1 = 1; const dx = x2 - x1, dy = y2 - y1;
+    for (const [pp, qq] of [[-dx, x1 - L], [dx, R - x1], [-dy, y1 - T], [dy, B - y1]]) {
+      if (pp === 0) { if (qq < 0) return false; } else { const r = qq / pp; if (pp < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; } } }
+    return true; };
+  const clear = k => { const d = (H / 2) / (k * tanF);
+    cam.clearViewOffset(); cam.position.copy(c).addScaledVector(dir, d); cam.lookAt(c); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
+    for (const bn of bins) { if (!bn.r) continue;
+      for (const h of [bn.lo, bn.hi]) {
+        const pts = [];
+        for (let i = 0; i < N; i++) { const th = i / N * Math.PI * 2; P.set(c.x + bn.r * Math.cos(th), c.y + h, c.z + bn.r * Math.sin(th)).project(cam);
+          pts.push([cx + P.x * W / 2, cy - P.y * H / 2]); }
+        for (const q of prot) {
+          const L = q.left - 6, R = q.right + 6, T = q.top - 6, B = q.bottom + 6;
+          for (let i = 0; i < N; i++) { const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % N]; if (segHits(x1, y1, x2, y2, L, T, R, B)) return false; }
+          // box completely inside the ring?
+          const mx = (L + R) / 2, my = (T + B) / 2; let inside = false;
+          for (let i = 0, j = N - 1; i < N; j = i++) { const [xi, yi] = pts[i], [xj, yj] = pts[j]; if ((yi > my) !== (yj > my) && mx < (xj - xi) * (my - yi) / (yj - yi) + xi) inside = !inside; }
+          if (inside) return false; } } }
+    return true; };
+  let k = ${DRONE_SPAN} * W / (2 * rMax);
+  if (${KEEP_CLEAR} && !clear(k)) { let lo = k * 0.2, hi = k; for (let i = 0; i < 16; i++) { const m = (lo + hi) / 2; if (clear(m)) lo = m; else hi = m; } k = lo; }
+  const d = (H / 2) / (k * tanF);
+  controls.target.copy(c); camera.position.copy(c).addScaledVector(dir, d);
+  controls.minDistance = Math.min(160, d * 0.5); controls.maxDistance = Math.max(1300, d * 2.5);
+  window.__vo = { x: W / 2 - cx, y: H / 2 - cy }; camera.setViewOffset(W, H, window.__vo.x, window.__vo.y, W, H);
+  window.__fit = { W, H, d, spanPx: 2 * rMax * k, span: 2 * rMax * k / W };
+}
+const resetFit = () => { if (!flying && expTarget === 0 && expP === 0 && FOCUS < 0) { camTw = null; fitStudioCam(); } };
+renderer.domElement.addEventListener('dblclick', resetFit);
+if (document.fonts) document.fonts.ready.then(() => setTimeout(resetFit, 50));
+function fitStudioCam() { return fitPanel();`;
+
+// Layout rules added to the viewer: description and footnote always shown, slightly tighter type when the
+// viewer is short (so the footnote stays above Fly it), and the selected-button colour.
+const MARK5_CSS = `<style>
+#legend{display:none!important}
+#xfocus{top:auto!important;bottom:28px!important}
+#hud .tag{display:block!important}
+#specs .fine{display:block!important}
+html.tight #hud{top:22px!important} html.tight #hud h1{font-size:48px!important} html.tight #hud .tag{margin-top:8px!important}
+html.tight #builds{gap:6px!important} html.tight .build{min-height:30px!important;padding-block:4px!important}
+html.tight #specs{top:72px!important} html.tight .spec{padding:8px 0 6px!important} html.tight .spec b{font-size:34px!important}
+html.tight #expBtn,html.tight #cta{bottom:18px!important;padding:10px 18px 10px 12px!important;gap:10px!important}
+html.tight #expBtn .t,html.tight #cta .t{font-size:17px!important} html.tight #expBtn .ic{width:30px!important;height:30px!important}
+html.tighter #hud h1{font-size:40px!important} html.tighter #hud .tag{font-size:11.5px!important;line-height:1.35!important}
+html.tighter #hud .sec{margin:10px 0 6px!important;padding-top:8px!important} html.tighter .build{min-height:26px!important}
+html.tighter .spec b{font-size:28px!important} html.tighter .spec{padding:6px 0 4px!important} html.tighter #specs .fine{margin-top:6px!important}
+.build.on,#views button.on,#envs button.on{background:${SELECT_COLOR}!important;border-color:#111317!important;color:#17212d!important}
+.build.on .bn{color:#17212d!important}
+</style></head>`;
 
 // Small changes applied to the Mark5 viewer when it loads (the uploaded file itself is not edited).
 const MARK5_PATCHES = [
+  ["function fitStudioCam() {", MARK5_FIT],
+  ["</head>", MARK5_CSS],
+  // X-Ray / Showcase switch: refit once the view has changed
   [
-    "const wantW = half * 2 * 1.15, wantH = (H - 150) * 0.86;",
-    `const wantW = half * 2 * 1.15 * ${MODEL_ZOOM}, wantH = (H - 150) * 0.86 * ${MODEL_ZOOM};`,
+    "document.querySelectorAll('#views button').forEach(b => (b.onclick = () => { setView(b.dataset.view); b.blur(); }));",
+    "document.querySelectorAll('#views button').forEach(b => (b.onclick = () => { setView(b.dataset.view); b.blur(); setTimeout(() => { if (!flying && expTarget === 0 && expP === 0 && FOCUS < 0) fitStudioCam(); }, 420); }));",
   ],
-  [
-    "function fitStudioCam() {",
-    "function fitStudioCam() { camera.clearViewOffset();",
-  ],
-  [
-    "camera.position.copy(controls.target).addScaledVector(dir, d); }",
-    `camera.position.copy(controls.target).addScaledVector(dir, d); window.__vo = { x: 0, y: H * ${MODEL_LIFT} }; camera.setViewOffset(W, H, window.__vo.x, window.__vo.y, W, H); }`,
-  ],
-  [
-    "</head>",
-    `<style>#legend{display:none!important}#xfocus{top:auto!important;bottom:28px!important}@media (max-height:740px){#hud{top:22px!important}#hud h1{font-size:48px!important}#hud .tag{display:none!important}#builds{gap:6px!important}.build{min-height:30px!important;padding-block:4px!important}#specs{top:76px!important}.spec{padding:8px 0 6px!important}.spec b{font-size:34px!important}#specs .fine{display:none!important}#expBtn,#cta{bottom:18px!important;padding:10px 18px 10px 12px!important;gap:10px!important}#expBtn .t,#cta .t{font-size:17px!important}#expBtn .ic{width:30px!important;height:30px!important}}.build.on,#views button.on,#envs button.on{background:${SELECT_COLOR}!important;border-color:#111317!important;color:#17212d!important}.build.on .bn{color:#17212d!important}</style></head>`,
-  ],
-  // Exploded view: pull the camera back further and fade out the upward shift
+  // Exploded view: pull the camera back further, fade the centring offset out, and refit once it has closed
   [
     "const z = 1 + 0.45 * expE, off =",
     `const z = 1 + ${EXPLODE_ZOOM} * expE, off =`,
   ],
   [
     "controls.target.y += 110 * (expE - prev); camera.position.copy(controls.target).add(off);",
-    "controls.target.y += 110 * (expE - prev); camera.position.copy(controls.target).add(off); if (window.__vo) camera.setViewOffset(innerWidth, innerHeight, 0, window.__vo.y * (1 - expE), innerWidth, innerHeight);",
+    "controls.target.y += 110 * (expE - prev); camera.position.copy(controls.target).add(off); if (window.__vo) camera.setViewOffset(innerWidth, innerHeight, window.__vo.x * (1 - expE), window.__vo.y * (1 - expE), innerWidth, innerHeight); if (expP === 0 && expTarget === 0) fitStudioCam();",
   ],
+  // Flying: no centring offset in flight, back on afterwards
   [
     "controls.enabled = !on;",
     "if (on) camera.clearViewOffset(); else if (window.__vo) camera.setViewOffset(innerWidth, innerHeight, window.__vo.x, window.__vo.y, innerWidth, innerHeight); controls.enabled = !on;",
