@@ -19,7 +19,7 @@ const MODEL_LIFT = 0.09;
 const EXPLODE_ZOOM = 0.7;
 // Colour of every selected tab, including the sub tabs inside the viewer
 // (Freestyle / Racing..., Showcase / X-Ray). Keep it the same as --select in globals.css.
-const SELECT_COLOR = "#e3562a";
+const SELECT_COLOR = "#f2b134";
 
 // Small changes applied to the viewer file when it loads (the uploaded file itself is not edited).
 const MODEL_PATCHES = [
@@ -37,7 +37,7 @@ const MODEL_PATCHES = [
   ],
   [
     "</head>",
-    `<style>#legend{display:none!important}.build.on,#views button.on,#envs button.on{background:${SELECT_COLOR}!important;border-color:#111317!important;color:#fff!important}</style></head>`,
+    `<style>#legend{display:none!important}.build.on,#views button.on,#envs button.on{background:${SELECT_COLOR}!important;border-color:#111317!important;color:#17212d!important}.build.on .bn{color:#17212d!important}</style></head>`,
   ],
   // Exploded view: pull the camera back further and fade out the upward shift
   [
