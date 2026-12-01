@@ -8,11 +8,34 @@ import { FALLBACK } from "../data/sections";
 const MODEL_SRC = "/mark5-fpv-drone.html";
 const MODEL_SLUGS = ["start-here"];
 
-// The viewer fits the drone with generous margins. This makes it fill more of the frame.
 // MODEL_ZOOM: raise it to make the drone bigger (1.0 = original, 1.5 = very large), lower it to shrink.
+// MODEL_LIFT: moves the drone up as a share of the viewer height. 0.09 centres it. 0 = original position.
 const MODEL_ZOOM = 1.35;
-const FIT_OLD = "const wantW = half * 2 * 1.15, wantH = (H - 150) * 0.86;";
-const FIT_NEW = `const wantW = half * 2 * 1.15 * ${MODEL_ZOOM}, wantH = (H - 150) * 0.86 * ${MODEL_ZOOM};`;
+const MODEL_LIFT = 0.09;
+
+// Small changes applied to the viewer file when it loads (the uploaded file itself is not edited).
+const MODEL_PATCHES = [
+  // 1. bigger drone
+  [
+    "const wantW = half * 2 * 1.15, wantH = (H - 150) * 0.86;",
+    `const wantW = half * 2 * 1.15 * ${MODEL_ZOOM}, wantH = (H - 150) * 0.86 * ${MODEL_ZOOM};`,
+  ],
+  // 2. reset any earlier camera offset before measuring
+  [
+    "function fitStudioCam() {",
+    "function fitStudioCam() { camera.clearViewOffset();",
+  ],
+  // 3. move the drone to the visual centre of the frame
+  [
+    "camera.position.copy(controls.target).addScaledVector(dir, d); }",
+    `camera.position.copy(controls.target).addScaledVector(dir, d); window.__vo = { x: 0, y: H * ${MODEL_LIFT} }; camera.setViewOffset(W, H, window.__vo.x, window.__vo.y, W, H); }`,
+  ],
+  // 4. switch the offset off while flying, back on afterwards
+  [
+    "controls.enabled = !on;",
+    "if (on) camera.clearViewOffset(); else if (window.__vo) camera.setViewOffset(innerWidth, innerHeight, window.__vo.x, window.__vo.y, innerWidth, innerHeight); controls.enabled = !on;",
+  ],
+];
 
 function ModelFrame() {
   const [doc, setDoc] = useState(undefined); // undefined = loading, null = failed, string = ready
@@ -21,7 +44,12 @@ function ModelFrame() {
     let alive = true;
     fetch(MODEL_SRC)
       .then((r) => (r.ok ? r.text() : Promise.reject(new Error("load failed"))))
-      .then((t) => alive && setDoc(t.replace(FIT_OLD, FIT_NEW)))
+      .then((t) => {
+        if (!alive) return;
+        let out = t;
+        MODEL_PATCHES.forEach(([a, b]) => { out = out.split(a).join(b); });
+        setDoc(out);
+      })
       .catch(() => alive && setDoc(null));
     return () => { alive = false; };
   }, []);
