@@ -2464,15 +2464,16 @@ const DB = (() => {
   // ================================================================= WHAT IS PID? (a car stopping at a line)
   const MPU = 15;                                    // 1 m = 20 scene units
   const ROAD = new THREE.Group(); scene.add(ROAD); ROAD.visible = false;
-  { add(ROAD, boxG(34 * MPU, 6, 6 * MPU), mat(0x3A3F46, 0.85, 0.05), [-8 * MPU, 3, 0]);
+  const ROAD_W = 9 * MPU, CAR_SCALE = 2.0;          // road width (was 6 m) and car size (was 1.6)
+  { add(ROAD, boxG(34 * MPU, 6, ROAD_W), mat(0x3A3F46, 0.85, 0.05), [-8 * MPU, 3, 0]);
     for (let i = -24; i < 8; i += 2) add(ROAD, boxG(MPU * 1.1, 0.6, 5), mat(0xf2f2ee, 0.6, 0), [i * MPU, 6.3, 0]);
-    add(ROAD, boxG(10, 0.8, 6 * MPU), mat(0xf2f2ee, 0.5, 0), [0, 6.4, 0]);                       // the stop line
-    add(ROAD, cylG(2.2, 120, 'y', 12), mat(0x9aa1a8, 0.3, 0.8), [0, 66, -66]); add(ROAD, boxG(36, 22, 2), mat(0xF0321E, 0.5, 0), [18, 116, -66]);
-    for (let m = -20; m <= 0; m += 5) add(ROAD, boxG(2, 0.7, 12), mat(0xFCE14B, 0.5, 0), [m * MPU, 6.5, 52]);
+    add(ROAD, boxG(10, 0.8, ROAD_W), mat(0xf2f2ee, 0.5, 0), [0, 6.4, 0]);                       // the stop line
+    add(ROAD, cylG(2.2, 120, 'y', 12), mat(0x9aa1a8, 0.3, 0.8), [0, 66, -ROAD_W / 2 - 21]); add(ROAD, boxG(36, 22, 2), mat(0xF0321E, 0.5, 0), [18, 116, -ROAD_W / 2 - 21]);
+    for (let m = -20; m <= 0; m += 5) add(ROAD, boxG(2, 0.7, 12), mat(0xFCE14B, 0.5, 0), [m * MPU, 6.5, ROAD_W / 2 + 7]);
     inkify(ROAD); }
   const CAR = new THREE.Group(); ROAD.add(CAR);
   { const S = buildSedan(CAR); CAR.userData.wh = S.userData.wh; }
-  CAR.scale.setScalar(1.6);
+  CAR.scale.setScalar(CAR_SCALE);
   const cArr = [arrowMesh(CWC, 2.6), arrowMesh(LIFTC, 2.6), arrowMesh(WEIGHTC, 2.6)]; cArr.forEach(a => { scene.add(a); a.visible = false; });
   SECTIONS.push((() => {
     const st = { v: 'idea', P: 30, I: 0, D: 40, hill: 0, drive: 0 }; const C = { x: -20, v: 0, I: 0, t: 0, u: 0, up: 0, ui: 0, ud: 0, hist: new Float32Array(200), hi: 0, peak: -99, arr: 0, done: false, moved: false };
@@ -2518,7 +2519,7 @@ const DB = (() => {
       C.v += (C.u + hill - 0.05 * C.v) * dt; C.x += C.v * dt; C.t += dt;
       if (C.x > C.peak) C.peak = C.x; if (!C.arr && Math.abs(C.x) < 0.3 && Math.abs(C.v) < 0.3) C.arr = C.t; }
     function show() { ROAD.visible = true; cArr.forEach(a => (a.visible = true)); ROAD.rotation.z = st.hill ? 0.06 : 0; ROAD.position.y = st.hill ? 34 : 0; reset();
-      camGoal = { r: 1080, phi: rad(70), x: -200, y: 40, z: 0, theta: rad(-25), top: false };   /* angled so the bigger car starts clear of the text */ }
+      camGoal = { r: 1080, phi: rad(70), x: -250, y: 40, z: 0, theta: rad(-25), top: false };   /* angled so the bigger car starts clear of the text */ }
     const plot = () => { const W = 236, Hh = 96, ys = x => Hh * 0.82 - (x + 20) / 24 * (Hh * 0.74); let s = ''; for (let k = 0; k < 200; k++) { const j = (C.hi + k) % 200; s += (k ? 'L' : 'M') + (k / 199 * W).toFixed(1) + ' ' + ys(C.hist[j]).toFixed(1); }
       return `<svg viewBox="0 0 ${W} ${Hh + 14}" style="width:100%;display:block;margin:4px 0 2px"><rect width="${W}" height="${Hh}" fill="#fff" stroke="#111317"/><line x1="0" y1="${ys(0)}" x2="${W}" y2="${ys(0)}" stroke="#F0321E" stroke-width="1.5" stroke-dasharray="5 3"/><path d="${s}" fill="none" stroke="#1E6FFF" stroke-width="1.8"/><text x="2" y="${Hh + 11}" font-size="8.5" font-weight="700" fill="#1E6FFF">— car position</text><text x="80" y="${Hh + 11}" font-size="8.5" font-weight="700" fill="#F0321E">- - stop line</text><text x="${W - 2}" y="${Hh + 11}" font-size="8.5" text-anchor="end">last 10 s</text></svg>`; };
     const res = () => { const over = Math.max(0, C.peak), gap = -C.x; return { over, gap, arr: C.arr }; };
@@ -2549,10 +2550,10 @@ const DB = (() => {
       liveCard: true,
       tick(dt, t) { const h = Math.min(dt, 0.1); for (let k = 0; k < 20; k++) step(h / 20); if (!st.drive && C.t > 14) reset(); updatePedals();
         C.hist[C.hi] = C.x; C.hi = (C.hi + 1) % 200;
-        CAR.position.set(C.x * MPU - 40, 6.3, 0); CAR.userData.wh.forEach(w => (w.rotation.z -= C.v * MPU / 11.5 * h));
+        CAR.position.set(C.x * MPU - 25 * CAR_SCALE, 6.3, 0);   /* front bumper on C.x */ CAR.userData.wh.forEach(w => (w.rotation.z -= C.v * MPU / 11.5 * h));
         ROAD.updateMatrixWorld(true); const base = y => ROAD.localToWorld(V(C.x * MPU - 40, y, 0));
         [[C.up, 120], [C.ui, 140], [C.ud, 100]].forEach(([u, y], i) => { const a = cArr[i], L = u * 28; a.visible = Math.abs(L) > 3; if (a.visible) { const b = base(y); a.set(b, b.clone().add(V(Math.max(-150, Math.min(150, L)), 0, 0))); } });
-        placeTag('c-l', 'stop line', ROAD.localToWorld(V(0, 140, -66)), 'red');
+        placeTag('c-l', 'stop line', ROAD.localToWorld(V(0, 140, -ROAD_W / 2 - 21)), 'red');
         if (st.drive && PED.gas) placeTag('c-g', 'accelerator', base(120), 'green'); if (st.drive && PED.brake) placeTag('c-b', 'brake', base(120), 'red');
         if (Math.abs(C.up * 28) > 3) placeTag('c-p', 'P', base(120).add(V(Math.max(-150, Math.min(150, C.up * 28)) + (C.up > 0 ? 14 : -14), 0, 0)), 'blue');
         if (Math.abs(C.ud * 28) > 3) placeTag('c-d', 'D brake', base(100).add(V(Math.max(-150, Math.min(150, C.ud * 28)) + (C.ud > 0 ? 24 : -30), 0, 0)), 'red');
