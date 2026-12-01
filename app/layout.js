@@ -1,12 +1,14 @@
 import "./globals.css";
 
-export const metadata = { title: "Drone 101", description: "Build your first quadcopter" };
+export const metadata = { title: "Drones 101", description: "Build your first quadcopter" };
 
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
       <head>
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap" />
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Barlow:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" />
       </head>
       <body>{children}</body>
     </html>
