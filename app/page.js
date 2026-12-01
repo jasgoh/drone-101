@@ -2,6 +2,8 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { FALLBACK } from "../data/sections";
+import { CARDS } from "../data/cards";
+import CardArt from "./CardArt";
 
 // Sections that show the 3D model viewer (full width, no header, no side panel).
 // The file lives in the repo at public/mark5-fpv-drone.html
@@ -15,22 +17,22 @@ const MODEL_LIFT = 0.09;
 
 // Small changes applied to the viewer file when it loads (the uploaded file itself is not edited).
 const MODEL_PATCHES = [
-  // 1. bigger drone
   [
     "const wantW = half * 2 * 1.15, wantH = (H - 150) * 0.86;",
     `const wantW = half * 2 * 1.15 * ${MODEL_ZOOM}, wantH = (H - 150) * 0.86 * ${MODEL_ZOOM};`,
   ],
-  // 2. reset any earlier camera offset before measuring
   [
     "function fitStudioCam() {",
     "function fitStudioCam() { camera.clearViewOffset();",
   ],
-  // 3. move the drone to the visual centre of the frame
   [
     "camera.position.copy(controls.target).addScaledVector(dir, d); }",
     `camera.position.copy(controls.target).addScaledVector(dir, d); window.__vo = { x: 0, y: H * ${MODEL_LIFT} }; camera.setViewOffset(W, H, window.__vo.x, window.__vo.y, W, H); }`,
   ],
-  // 4. switch the offset off while flying, back on afterwards
+  [
+    "</head>",
+    "<style>#legend{display:none!important}</style></head>",
+  ],
   [
     "controls.enabled = !on;",
     "if (on) camera.clearViewOffset(); else if (window.__vo) camera.setViewOffset(innerWidth, innerHeight, window.__vo.x, window.__vo.y, innerWidth, innerHeight); controls.enabled = !on;",
@@ -83,10 +85,46 @@ function Drone() {
   );
 }
 
+function CardGrid({ section, cards, onOpen }) {
+  return (
+    <div className="lgrid">
+      {cards.map((c) => (
+        <button key={c.slug} type="button" className="tac lcard" onClick={() => onOpen(c.slug)}>
+          <div className="lpic"><CardArt slug={c.slug} /></div>
+          <div className="lbody">
+            <div className="lmeta">{section.tab} · {c.sections} {c.sections === 1 ? "section" : "sections"}</div>
+            <h3 className="lname">{c.name}</h3>
+            <div className="lsub">{c.sub}</div>
+            <span className="lcta">Let&apos;s look inside →</span>
+          </div>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function CardDetail({ section, card, onBack }) {
+  return (
+    <>
+      <button type="button" className="tac back" onClick={onBack}>← Back</button>
+      <article className="card detail">
+        <div className="lpic"><CardArt slug={card.slug} /></div>
+        <div className="lbody">
+          <div className="lmeta">{section.tab} · {card.sections} {card.sections === 1 ? "section" : "sections"}</div>
+          <h2>{card.name}</h2>
+          <div className="lsub">{card.sub}</div>
+          <p>{card.body}</p>
+        </div>
+      </article>
+    </>
+  );
+}
+
 export default function Home() {
   const [sections, setSections] = useState(FALLBACK);
   const [i, setI] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [open, setOpen] = useState(null); // slug of the card being read
 
   useEffect(() => {
     if (!supabase) return;
@@ -97,65 +135,80 @@ export default function Home() {
 
   const x = sections[i];
   const showModel = MODEL_SLUGS.includes(x.slug);
+  const cards = CARDS[x.slug];
+  const openCard = cards && open ? cards.find((c) => c.slug === open) : null;
+
+  const pick = (n) => { setI(n); setOpen(null); };
+  const mainClass = "pad" + (showModel ? " full" : cards ? " cards" : "");
 
   return (
     <>
       <header>
         <div className="hd pad">
-          <div className="logo" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="#2a2210" strokeWidth="2" strokeLinecap="round"><circle cx="5" cy="5" r="3" /><circle cx="19" cy="5" r="3" /><circle cx="5" cy="19" r="3" /><circle cx="19" cy="19" r="3" /><path d="M7 7l10 10M17 7L7 17" /></svg>
+          <div className="brand">
+            <div className="mark" aria-hidden="true" />
+            <h1>Drones 101</h1>
           </div>
-          <h1>Drones 101</h1>
           <div className="tabs" role="tablist">
             {sections.map((s, n) => (
-              <button key={s.slug} type="button" role="tab" className="tab" aria-selected={n === i} onClick={() => setI(n)}>
-                <span className="n">{n + 1}</span>{s.tab}
+              <button key={s.slug} type="button" role="tab" className="tac tab" aria-selected={n === i} onClick={() => pick(n)}>
+                {s.tab}
               </button>
             ))}
           </div>
         </div>
       </header>
 
-      <main className={"pad" + (showModel ? " full" : "")}>
-        <section className="card stage" aria-label="Workbench">
-          {!showModel && (
-            <div className="sh">
-              <div className="ic" aria-hidden="true">✦</div>
-              <div><h2>Workbench</h2><small>Section {i + 1} · {x.subtitle}</small></div>
-            </div>
-          )}
-          <div
-            className={"view" + (paused ? " paused" : "") + (showModel ? " has-model" : "")}
-            style={showModel ? { marginTop: 12 } : undefined}
-          >
-            {showModel ? (
-              <ModelFrame />
-            ) : (
-              <>
-                <Drone />
-                <div className="ctl">
-                  <button type="button" aria-label="Pause rotors" onClick={() => setPaused(!paused)}>{paused ? "▶" : "❚❚"}</button>
+      <main className={mainClass}>
+        {cards ? (
+          openCard ? (
+            <CardDetail section={x} card={openCard} onBack={() => setOpen(null)} />
+          ) : (
+            <CardGrid section={x} cards={cards} onOpen={setOpen} />
+          )
+        ) : (
+          <>
+            <section className="card stage" aria-label="Workbench">
+              {!showModel && (
+                <div className="sh">
+                  <div className="ic" aria-hidden="true">✦</div>
+                  <div><h2>Workbench</h2><small>Section {i + 1} · {x.subtitle}</small></div>
                 </div>
-              </>
-            )}
-          </div>
-        </section>
-
-        <aside className="card panel" aria-live="polite" hidden={showModel}>
-          <div className="ph">
-            <div className="bn">{String(i + 1).padStart(2, "0")}</div>
-            <div><div className="eyebrow">Section {i + 1} of {sections.length}</div><h2>{x.title}</h2></div>
-          </div>
-          <p>{x.body}</p>
-          <div className="lbl">{x.label}</div>
-          <div className="rows">
-            {(x.items || []).map((r, j) => (
-              <div key={j} className={"row" + (j === x.highlight ? " hi" : "")}>
-                <span>{r.text}</span><span className="tag">{r.tag}</span>
+              )}
+              <div
+                className={"view" + (paused ? " paused" : "") + (showModel ? " has-model" : "")}
+                style={showModel ? { marginTop: 12 } : undefined}
+              >
+                {showModel ? (
+                  <ModelFrame />
+                ) : (
+                  <>
+                    <Drone />
+                    <div className="ctl">
+                      <button type="button" className="tac" aria-label="Pause rotors" onClick={() => setPaused(!paused)}>{paused ? "▶" : "❚❚"}</button>
+                    </div>
+                  </>
+                )}
               </div>
-            ))}
-          </div>
-        </aside>
+            </section>
+
+            <aside className="card panel" aria-live="polite" hidden={showModel}>
+              <div className="ph">
+                <div className="bn">{String(i + 1).padStart(2, "0")}</div>
+                <div><div className="eyebrow">Section {i + 1} of {sections.length}</div><h2>{x.title}</h2></div>
+              </div>
+              <p>{x.body}</p>
+              <div className="lbl">{x.label}</div>
+              <div className="rows">
+                {(x.items || []).map((r, j) => (
+                  <div key={j} className={"row" + (j === x.highlight ? " hi" : "")}>
+                    <span>{r.text}</span><span className="tag">{r.tag}</span>
+                  </div>
+                ))}
+              </div>
+            </aside>
+          </>
+        )}
       </main>
     </>
   );
