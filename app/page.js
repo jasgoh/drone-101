@@ -5,11 +5,6 @@ import { FALLBACK } from "../data/sections";
 import { CARDS } from "../data/cards";
 import CardArt from "./CardArt";
 
-// Sections that show the 3D model viewer (full width, no header, no side panel).
-// The file lives in the repo at public/mark5-fpv-drone.html
-const MODEL_SRC = "/mark5-fpv-drone.html";
-const MODEL_SLUGS = ["start-here"];
-
 // MODEL_ZOOM: raise it to make the drone bigger (1.0 = original, 1.5 = very large), lower it to shrink.
 // MODEL_LIFT: moves the drone up as a share of the viewer height. 0.09 centres it. 0 = original position.
 const MODEL_ZOOM = 1.35;
@@ -21,8 +16,8 @@ const EXPLODE_ZOOM = 0.7;
 // (Freestyle / Racing..., Showcase / X-Ray). Keep it the same as --select in globals.css.
 const SELECT_COLOR = "#f2b134";
 
-// Small changes applied to the viewer file when it loads (the uploaded file itself is not edited).
-const MODEL_PATCHES = [
+// Small changes applied to the Mark5 viewer when it loads (the uploaded file itself is not edited).
+const MARK5_PATCHES = [
   [
     "const wantW = half * 2 * 1.15, wantH = (H - 150) * 0.86;",
     `const wantW = half * 2 * 1.15 * ${MODEL_ZOOM}, wantH = (H - 150) * 0.86 * ${MODEL_ZOOM};`,
@@ -54,26 +49,41 @@ const MODEL_PATCHES = [
   ],
 ];
 
-function ModelFrame() {
+// Small changes applied to the PID lesson when it loads: selected buttons use the site's colour.
+const PID_PATCHES = [
+  [
+    "</head>",
+    `<style>html.db .dbsec.on,#views button.on,#envs button.on{background:${SELECT_COLOR}!important;color:#17212d!important;border-color:#111317!important}html.db .dbsec.on small{color:#17212d!important}</style></head>`,
+  ],
+];
+
+// Tabs that show a full-width interactive viewer instead of the workbench and side panel.
+// Each file lives in the repo's public folder.
+const VIEWERS = {
+  "start-here": { src: "/mark5-fpv-drone.html", title: "GEPRC Mark5 HD O3 3D model", patches: MARK5_PATCHES },
+  "pid-tuning": { src: "/pid-tuning.html", title: "PID tuning lesson", patches: PID_PATCHES },
+};
+
+function ModelFrame({ src, title, patches }) {
   const [doc, setDoc] = useState(undefined); // undefined = loading, null = failed, string = ready
 
   useEffect(() => {
     let alive = true;
-    fetch(MODEL_SRC)
+    fetch(src)
       .then((r) => (r.ok ? r.text() : Promise.reject(new Error("load failed"))))
       .then((t) => {
         if (!alive) return;
         let out = t;
-        MODEL_PATCHES.forEach(([a, b]) => { out = out.split(a).join(b); });
+        patches.forEach(([a, b]) => { out = out.split(a).join(b); });
         setDoc(out);
       })
       .catch(() => alive && setDoc(null));
     return () => { alive = false; };
-  }, []);
+  }, [src, patches]);
 
   if (doc === undefined) return null;
-  const props = doc ? { srcDoc: doc } : { src: MODEL_SRC };
-  return <iframe className="model" title="GEPRC Mark5 HD O3 3D model" {...props} />;
+  const props = doc ? { srcDoc: doc } : { src };
+  return <iframe className="model" title={title} {...props} />;
 }
 
 function Drone() {
@@ -149,7 +159,8 @@ export default function Home() {
   }, []);
 
   const x = sections[i];
-  const showModel = MODEL_SLUGS.includes(x.slug);
+  const viewer = VIEWERS[x.slug];
+  const showModel = !!viewer;
   const cards = CARDS[x.slug];
   const openCard = cards && open ? cards.find((c) => c.slug === open) : null;
 
@@ -195,7 +206,7 @@ export default function Home() {
                 style={showModel ? { marginTop: 12 } : undefined}
               >
                 {showModel ? (
-                  <ModelFrame />
+                  <ModelFrame key={x.slug} {...viewer} />
                 ) : (
                   <>
                     <Drone />
