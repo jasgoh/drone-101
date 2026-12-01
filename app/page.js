@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { FALLBACK } from "../data/sections";
 
-// Sections that show the 3D model viewer (full width, no side panel).
+// Sections that show the 3D model viewer (full width, no header, no side panel).
 // The file lives in the repo at public/mark5-fpv-drone.html
 const MODEL_SRC = "/mark5-fpv-drone.html";
 const MODEL_SLUGS = ["start-here"];
@@ -75,14 +75,16 @@ export default function Home() {
 
       <main className={"pad" + (showModel ? " full" : "")}>
         <section className="card stage" aria-label="Workbench">
-          <div className="sh">
-            <div className="ic" aria-hidden="true">✦</div>
-            <div><h2>Workbench</h2><small>Section {i + 1} · {x.subtitle}</small></div>
-            {showModel && (
-              <a className="open-full" href={MODEL_SRC} target="_blank" rel="noreferrer">Open full screen ↗</a>
-            )}
-          </div>
-          <div className={"view" + (paused ? " paused" : "") + (showModel ? " has-model" : "")}>
+          {!showModel && (
+            <div className="sh">
+              <div className="ic" aria-hidden="true">✦</div>
+              <div><h2>Workbench</h2><small>Section {i + 1} · {x.subtitle}</small></div>
+            </div>
+          )}
+          <div
+            className={"view" + (paused ? " paused" : "") + (showModel ? " has-model" : "")}
+            style={showModel ? { marginTop: 12 } : undefined}
+          >
             {showModel ? (
               <iframe className="model" src={MODEL_SRC} title="GEPRC Mark5 HD O3 3D model" loading="lazy" />
             ) : (
