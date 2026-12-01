@@ -68,7 +68,6 @@ export default function Home() {
   }, []);
 
   const x = sections[i];
-  const last = sections.length - 1;
   const showModel = MODEL_SLUGS.includes(x.slug);
 
   return (
@@ -130,16 +129,6 @@ export default function Home() {
           </div>
         </aside>
       </main>
-
-      <footer>
-        <div className="ft pad">
-          <button className="btn back" type="button" style={{ visibility: i ? "visible" : "hidden" }} onClick={() => setI(i - 1)}>← Back</button>
-          <div className="prog"><span>{x.tab} · {i + 1} / {sections.length}</span><div className="bar"><i style={{ width: ((i + 1) / sections.length) * 100 + "%" }} /></div></div>
-          <button className="btn next" type="button" onClick={() => setI(Math.min(last, i + 1))}>
-            {i < last ? "Next: " + sections[i + 1].tab + " →" : "Finish ✓"}
-          </button>
-        </div>
-      </footer>
     </>
   );
 }
