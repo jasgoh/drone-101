@@ -225,13 +225,20 @@
 </script>
 <style>
   /* pedals: accelerator and brake under the car */
-  #dbctl .pedals { display: flex; align-items: flex-end; gap: 18px; padding: 8px 16px 6px; background: rgba(255,255,255,.88); border: 1px solid #111317; border-radius: 18px; }
+  #dbctl .pedals { display: flex; align-items: flex-end; gap: 26px; padding: 0; background: none; border: 0; }
   #dbctl .pedal { appearance: none; border: 0; background: none; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none;
     font: 700 10px system-ui, -apple-system, Segoe UI, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: #111317; }
-  #dbctl .pedal svg { display: block; transform: translateY(calc(var(--p, 0) * 6px)) scale(calc(1 - var(--p, 0) * .07)); transform-origin: 50% 0; transition: transform .07s linear, filter .07s; filter: drop-shadow(0 calc(5px - var(--p, 0) * 4px) 3px rgba(0,0,0,.35)); }
-  #dbctl .pedal.brake svg { width: 86px; height: 57px; } #dbctl .pedal.gas svg { width: 46px; height: 76px; }
-  #dbctl .pedals.show { padding: 6px 12px 4px; gap: 12px; } #dbctl .pedals.show .pedal { cursor: default; pointer-events: none; }
-  #dbctl .pedals.show .pedal.brake svg { width: 52px; height: 34px; } #dbctl .pedals.show .pedal.gas svg { width: 28px; height: 46px; } #dbctl .pedals.show .pedal span { font-size: 8.5px; }
+  #dbctl .pedal svg { display: block; transform: translateY(calc(var(--p, 0) * 7px)); transform-origin: 50% 100%; transition: transform .07s linear, filter .07s; filter: drop-shadow(0 calc(6px - var(--p, 0) * 5px) 4px rgba(0,0,0,.35)); }
+  /* same size in both modes ("PID drives" shows them moving on their own; "You drive" lets you press them) */
+  #dbctl .pedal.brake svg { width: 150px; height: 150px; } #dbctl .pedal.gas svg { width: 70px; height: 176px; }
+  #dbctl .pedal span { font-size: 11.5px; }
+  #dbctl .pedals { gap: 34px; } #dbctl .pedals.show .pedal { cursor: default; pointer-events: none; }
+  /* the pedal row sits at the bottom, between Back and Next step */
+  html.db #dbctl:has(.pedals) { bottom: 34px; row-gap: 10px; }
+  /* pedals always on their own row, with the slider (PID drives) or Start again (You drive) on the row below,
+     so the pedals sit in exactly the same place and size in both modes */
+  #dbctl .pedals { flex-basis: 100%; justify-content: center; }
+  #dbctl .pedals ~ .sl, #dbctl .pedals ~ .restart { min-height: 36px; box-sizing: border-box; }
   #dbctl .pedal[aria-pressed="true"].brake span { color: #b8200f; } #dbctl .pedal[aria-pressed="true"].gas span { color: #1d7a43; }
   #dbctl .pedal:focus-visible { outline: 3px solid #2F6FE0; outline-offset: 4px; border-radius: 12px; }
   #dbctl .restart { appearance: none; border: 1px solid #111317; background: #fff; color: #111317; border-radius: 20px; padding: 9px 16px; font: 700 12px system-ui, -apple-system, Segoe UI, sans-serif; cursor: pointer; }
@@ -2473,8 +2480,12 @@ const DB = (() => {
       if (C.x > C.peak) C.peak = C.x;
       if (C.done && PED.gas) { C.done = false; C.arr = 0; }
       if (C.moved && !C.done && !PED.gas && Math.abs(C.v) < 0.02 && (PED.brake || !st.hill)) { C.done = true; C.arr = C.t; } }
-    const PEDAL_B = '<svg viewBox="0 0 100 66" aria-hidden="true"><defs><linearGradient id="pdAluB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f1f3f5"/><stop offset=".55" stop-color="#bcc2c9"/><stop offset="1" stop-color="#8c939b"/></linearGradient></defs><rect x="2" y="2" width="96" height="62" rx="15" fill="url(#pdAluB)" stroke="#2b2f35" stroke-width="2.5"/><g fill="#23272d">' + [0, 1, 2, 3, 4, 5].map(i => `<rect x="${17 + i * 12}" y="11" width="6" height="44" rx="3" transform="skewX(-14) translate(9 0)"/>`).join('') + '</g></svg>';
-    const PEDAL_G = '<svg viewBox="0 0 56 92" aria-hidden="true"><defs><linearGradient id="pdAluG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f1f3f5"/><stop offset=".55" stop-color="#bcc2c9"/><stop offset="1" stop-color="#8c939b"/></linearGradient></defs><rect x="2" y="2" width="52" height="88" rx="13" fill="url(#pdAluG)" stroke="#2b2f35" stroke-width="2.5"/><g fill="#23272d">' + [0, 1, 2, 3, 4].map(i => `<rect x="10" y="${16 + i * 13}" width="36" height="6" rx="3" transform="skewY(-16) translate(0 ${10})"/>`).join('') + '</g></svg>';
+    // pedals drawn like real ones: black ribbed rubber pads on black arms; the brake is wide and short, the accelerator narrow and tall
+    const RIBS = (x0, y0, w, h, n) => Array.from({ length: n }, (_, i) => `<rect x="${(x0 + (i + 0.5) * w / n - 1.6).toFixed(1)}" y="${y0}" width="3.2" height="${h}" rx="1.6"/>`).join('');
+    const PEDAL_B = '<svg viewBox="0 0 120 120" aria-hidden="true"><path d="M104 0 C104 30 98 40 86 50" fill="none" stroke="#17191c" stroke-width="9" stroke-linecap="round"/><path d="M104 0 C104 30 98 40 86 50" fill="none" stroke="#4a4f57" stroke-width="2" stroke-linecap="round" transform="translate(-2 0)"/>'
+      + '<rect x="4" y="46" width="112" height="66" rx="9" fill="#1b1d20" stroke="#0b0c0d" stroke-width="2"/><rect x="7" y="48" width="106" height="8" rx="4" fill="#34383e"/><g fill="#08090a">' + RIBS(12, 58, 96, 46, 12) + '</g></svg>';
+    const PEDAL_G = '<svg viewBox="0 0 56 140" aria-hidden="true"><rect x="23" y="0" width="10" height="44" rx="4" fill="#17191c"/><rect x="25" y="0" width="2" height="44" fill="#4a4f57"/>'
+      + '<rect x="4" y="38" width="48" height="98" rx="9" fill="#1b1d20" stroke="#0b0c0d" stroke-width="2"/><rect x="7" y="40" width="42" height="8" rx="4" fill="#34383e"/><g fill="#08090a">' + RIBS(9, 50, 38, 80, 5) + '</g></svg>';
     const PEDALS = live => `<div class="pedals ${live ? 'live' : 'show'}"${live ? '' : ' title="The pedals PID is pressing right now"'}><button type="button" class="pedal brake" data-pedal="brake"${live ? '' : ' tabindex="-1"'} aria-label="Brake" aria-pressed="false">${PEDAL_B}<span>Brake</span></button><button type="button" class="pedal gas" data-pedal="gas"${live ? '' : ' tabindex="-1"'} aria-label="Accelerator" aria-pressed="false">${PEDAL_G}<span>Accelerator</span></button></div>`;
     function updatePedals() { const box = document.getElementById('dbctl'); if (!box) return;
       const g = st.drive ? PED.gas : Math.max(0, Math.min(1, C.u / 3)), b = st.drive ? PED.brake : Math.max(0, Math.min(1, -C.u / 5));
