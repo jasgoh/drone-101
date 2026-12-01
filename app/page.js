@@ -7,14 +7,14 @@ import CardArt from "./CardArt";
 
 // MODEL_ZOOM: raise it to make the drone bigger (1.0 = original, 1.5 = very large), lower it to shrink.
 // MODEL_LIFT: moves the drone up as a share of the viewer height. 0.09 centres it. 0 = original position.
-const MODEL_ZOOM = 1.35;
+const MODEL_ZOOM = 0.95;
 const MODEL_LIFT = 0.09;
 // EXPLODE_ZOOM: how far the camera pulls back in Exploded view so every part and label fits.
 // Raise it if parts are cut off, lower it to see the exploded drone bigger. (Original viewer: 0.45)
-const EXPLODE_ZOOM = 0.7;
+const EXPLODE_ZOOM = 0.95;
 // Colour of every selected tab, including the sub tabs inside the viewer
-// (Freestyle / Racing..., Showcase / X-Ray). Keep it the same as --select in globals.css.
-const SELECT_COLOR = "#f2b134";
+// (Freestyle / Racing..., Showcase / X-Ray, PID sections). Keep it the same as --tab-active-bg in globals.css.
+const SELECT_COLOR = "#F6B027";
 
 // Small changes applied to the Mark5 viewer when it loads (the uploaded file itself is not edited).
 const MARK5_PATCHES = [
@@ -32,7 +32,7 @@ const MARK5_PATCHES = [
   ],
   [
     "</head>",
-    `<style>#legend{display:none!important}.build.on,#views button.on,#envs button.on{background:${SELECT_COLOR}!important;border-color:#111317!important;color:#17212d!important}.build.on .bn{color:#17212d!important}</style></head>`,
+    `<style>#legend{display:none!important}#xfocus{top:auto!important;bottom:28px!important}@media (max-height:740px){#hud{top:22px!important}#hud h1{font-size:48px!important}#hud .tag{display:none!important}#builds{gap:6px!important}.build{min-height:30px!important;padding-block:4px!important}#specs{top:76px!important}.spec{padding:8px 0 6px!important}.spec b{font-size:34px!important}#specs .fine{display:none!important}#expBtn,#cta{bottom:18px!important;padding:10px 18px 10px 12px!important;gap:10px!important}#expBtn .t,#cta .t{font-size:17px!important}#expBtn .ic{width:30px!important;height:30px!important}}.build.on,#views button.on,#envs button.on{background:${SELECT_COLOR}!important;border-color:#111317!important;color:#17212d!important}.build.on .bn{color:#17212d!important}</style></head>`,
   ],
   // Exploded view: pull the camera back further and fade out the upward shift
   [
@@ -177,7 +177,7 @@ export default function Home() {
           </div>
           <div className="tabs" role="tablist">
             {sections.map((s, n) => (
-              <button key={s.slug} type="button" role="tab" className="tac tab" aria-selected={n === i} onClick={() => pick(n)}>
+              <button key={s.slug} type="button" role="tab" className="tac tab" aria-selected={n === i} aria-current={n === i ? "page" : undefined} onClick={() => pick(n)}>
                 {s.tab}
               </button>
             ))}
