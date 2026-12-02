@@ -2706,6 +2706,9 @@ const INTRO = (() => {
   if (!go) return { on: false };
   document.documentElement.classList.add('intro');
   // tell the page that holds this one (the Drones 101 site, if it is embedded) how the intro is going: start, landing, done
+  // inside the Drones 101 site the flight waits on its first frame until the visitor taps "fly in" (the site sends d101-intro-go)
+  if (window.parent !== window && window.__holdIntro === undefined) window.__holdIntro = true;
+  addEventListener('message', e => { if (e.data && e.data.type === 'd101-intro-go') window.__holdIntro = false; });
   const tellSite = state => { try { if (window.parent !== window) window.parent.postMessage({ type: 'd101-intro', state }, '*'); } catch (e) {} };
   tellSite('start'); let toldLanding = false;
   addEventListener('message', e => { if (e.data && e.data.type === 'd101-intro-skip') api.skip(); });
