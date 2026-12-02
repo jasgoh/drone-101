@@ -167,6 +167,7 @@
   #dbback:hover { transform: translateY(-2px); } #dbback .t { font-size: 20px; font-weight: 700; } #dbback svg { background: #111317; color: #fff; }
   #dbback[disabled] { opacity: .35; pointer-events: none; }
   #dbtags { position: fixed; inset: 0; pointer-events: none; z-index: 2; }
+  #dbtags svg.leader { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
   #dbtags div { position: absolute; left: 0; top: 0; padding: 2px 8px; border-radius: 999px; background: #fff; border: 1.5px solid #1d2430; color: #1d2430; font: 600 11px/1.3 system-ui, sans-serif; white-space: nowrap; transform: translate(-50%, -50%); }
   #dbtags div.c { border-color: transparent; background: rgba(255,255,255,.75); color: #111317; font-weight: 700; }
   #dbtags div.blue { border-color: #4a8ad0; color: #2b6aa8; } #dbtags div.red { border-color: #D4503A; color: #b23a26; } #dbtags div.green { border-color: #3fae6a; color: #1d7a43; }
@@ -2030,6 +2031,21 @@ const DB = (() => {
   function tag(id, text, cls = '') { let el = TAGS[id]; if (!el) { el = TAGS[id] = document.createElement('div'); tagLayer.appendChild(el); } el.className = cls; if (el.textContent !== text) el.textContent = text; el.dataset.live = '1'; return el; }
   function placeTag(id, text, w, cls) { const el = tag(id, text, cls); _p.copy(w).project(camera); const ok = _p.z < 1; el.style.display = ok ? '' : 'none';
     el.style.transform = `translate(${((_p.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - _p.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-50%)`; }
+  // pad labels in close-up: stacked one under another beside the board, each joined to its pad by a thin line
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  function padLabels(list) {
+    const pts = list.map((p, i) => { _p.copy(p.m.getWorldPosition(V(0, 0, 0))).project(camera); return { i, p, x: (_p.x + 1) / 2 * innerWidth, y: (1 - _p.y) / 2 * innerHeight, ok: _p.z < 1 }; });
+    [-1, 1].forEach(side => {
+      const g = pts.filter(o => (o.p.x < 0 ? -1 : 1) === side).sort((a, b) => a.y - b.y); if (!g.length) return;
+      const GAP = 26, my = g.reduce((s, o) => s + o.y, 0) / g.length, ex = side < 0 ? Math.min(...g.map(o => o.x)) : Math.max(...g.map(o => o.x));
+      g.forEach((o, r) => { const id = 'pp' + o.i, el = tag(id, o.p.name, 'green'), lx = ex + side * 64, ly = my + (r - (g.length - 1) / 2) * GAP;
+        el.style.display = o.ok ? '' : 'none'; el.style.transform = `translate(${lx.toFixed(1)}px,${ly.toFixed(1)}px) translate(${side < 0 ? '-100%' : '0'},-50%)`;
+        let ln = TAGS['ln:' + id]; if (!ln) { ln = TAGS['ln:' + id] = document.createElementNS(SVGNS, 'svg'); ln.setAttribute('class', 'leader');
+          ln.innerHTML = '<line stroke="#fff" stroke-width="4" stroke-linecap="round"/><line stroke="#111317" stroke-width="1.4"/><circle r="3" fill="#111317"/>'; tagLayer.insertBefore(ln, tagLayer.firstChild); }
+        ln.dataset.live = '1'; ln.style.display = o.ok ? '' : 'none';
+        ln.querySelectorAll('line').forEach(l => { l.setAttribute('x1', o.x); l.setAttribute('y1', o.y); l.setAttribute('x2', lx); l.setAttribute('y2', ly); });
+        const c = ln.querySelector('circle'); c.setAttribute('cx', o.x); c.setAttribute('cy', o.y); }); });
+  }
   function sweepTags() { Object.values(TAGS).forEach(el => { if (el.dataset.live !== '1') el.style.display = 'none'; el.dataset.live = '0'; }); }
 
   // ---------------------------------------------------------------- one multirotor, built from the Mark5 parts (frames, lift, prop direction)
@@ -2336,7 +2352,7 @@ const DB = (() => {
         const O = MORD[st.ord];
         if (st.hl === 'uart') { placeTag('p-rx', 'Receiver · UART1', ST.localToWorld(mv(-78, 6, 24)), 'c'); placeTag('p-gps', 'GPS · UART2', ST.localToWorld(mv(-60, 66, 26)), 'c'); placeTag('p-vtx', 'Video transmitter · UART3', ST.localToWorld(mv(74, 44, 26)), 'c'); }
         if (st.hl === 'mot') Object.entries(motAt).forEach(([n, [x, y]]) => placeTag('p-' + n, `${O[n]} · ${(y > 0 ? 'front ' : 'rear ') + (x > 0 ? 'right' : 'left')}`, ST.localToWorld(mv(x, y, 34)), O[n] !== n ? 'red' : 'c'));
-        if (st.hl && PADS[st.hl] && st.vw === 'close') PADS[st.hl].forEach((p, i) => placeTag('pp' + i, p.name, p.m.getWorldPosition(V(0, 0, 0)).add(V(p.x < 0 ? -7 : 7, 2, 0)), 'green'));
+        if (st.hl && PADS[st.hl] && st.vw === 'close') padLabels(PADS[st.hl]);
         if (!st.hl) { placeTag('g-fc', 'flight controller', fcG.localToWorld(V(0, 4, -24)), 'c'); placeTag('g-esc', '4-in-1 ESC', escG.localToWorld(V(26, 0, 0)), 'c'); } } };
     return me; })());
 
