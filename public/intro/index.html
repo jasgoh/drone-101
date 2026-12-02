@@ -598,7 +598,7 @@ function stepExplode(dt) {
   expP = expTarget > expP ? Math.min(1, expP + dt / 2) : Math.max(0, expP - dt / 2);
   const prev = expE; expE = ease(expP); applyExplode(); craft.position.y = FOOT_MM + 80 * expE;   // lift it so the lower parts clear the floor
   // ease the camera out (and the target up) so the exploded drone stays in frame
-  const z = 1 + 0.6 * expE, off = camera.position.clone().sub(controls.target); off.multiplyScalar(z / expZoom); expZoom = z;
+  const z = 1 + 0.25 * expE, off = camera.position.clone().sub(controls.target); off.multiplyScalar(z / expZoom); expZoom = z;
   controls.target.y += 110 * (expE - prev); camera.position.copy(controls.target).add(off); if (window.__vo) camera.setViewOffset(innerWidth, innerHeight, window.__vo.x * (1 - expE), window.__vo.y * (1 - expE), innerWidth, innerHeight); if (expP === 0 && expTarget === 0) fitStudioCam();
   return true; }
 const expBtnEl = $x('expBtn'), setExpUI = on => { expBtnEl.classList.toggle('on', on); expBtnEl.querySelector('.t').textContent = on ? 'Assemble' : 'Exploded view'; document.body.classList.toggle('exploded', on); };
@@ -2685,7 +2685,8 @@ const HL = (() => {
       const ex = document.body.classList.contains('exploded');
       if (ex !== plain) { plain = ex; if (ex) { unfreeze(); G0.visible = dome.visible = false; scene.background = new THREE.Color(0xFAFAF8); scene.fog = studioFog; floor.visible = true; renderer.toneMappingExposure = 1.0; } else apply(); }
       if (!ex) freezeTick(dt);
-      if (!ex && !spinDrag && performance.now() > spinResume) craft.rotateY(0.32 * dt); } }
+      if (!spinDrag && performance.now() > spinResume && !(ex && (FOCUS >= 0 || XHOV >= 0))) craft.rotateY((ex ? EXP_SPIN : 0.32) * dt); } }   // exploded too: turns slowly when nobody is using it
+  const EXP_SPIN = 0.16;   // how fast the exploded drone turns on its own (radians per second)
   let plain = false; const studioFog = new THREE.Fog(0xFAFAF8, 700, 2200);
   // the view stays put; the drone turns slowly on its rock, and dragging turns it by hand
   let spinDrag = false, spinX = 0, spinResume = 0;
