@@ -2556,6 +2556,7 @@ const HL = (() => {
   // reflected by Fresnel, so it mirrors more at shallow viewing angles; small ripples from a tiling normal map scrolled
   // three ways; and near the shore, where it is shallow, the gravel and stones of the bed show through, bent by refraction
   // and fading as the water deepens
+  const WATER_DETAIL = '0.4';   // ripple strength on the lake (was 0.22): higher = more defined water
   const waterMat = new THREE.ShaderMaterial({ uniforms: U, fog: false, transparent: true,
     vertexShader: 'varying vec3 vWP; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vWP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: 'varying vec3 vWP;' + NOISE + SKY + FOG + `
@@ -2574,7 +2575,9 @@ const HL = (() => {
           vec3 a1 = texture2D(tWaterN, p / 3.1 + vec2(uT * .021, uT * .013)).xyz * 2. - 1.;
           vec3 a2 = texture2D(tWaterN, p / 1.27 + vec2(-uT * .017, uT * .026)).xyz * 2. - 1.;
           vec3 a3 = texture2D(tWaterN, p / 9.5 + vec2(uT * .008, -uT * .011)).xyz * 2. - 1.;
-          g = (a1.xy * .5 + a2.xy * .3 + a3.xy * .55) * .22 * mix(1., .35, smoothstep(40., 900., dm));
+          vec3 a4 = texture2D(tWaterN, p / .42 + vec2(uT * .034, -uT * .029)).xyz * 2. - 1.;          // fine ripples, close to the camera only
+          float nearF = 1. - smoothstep(6., 60., dm);
+          g = (a1.xy * .5 + a2.xy * .32 + a3.xy * .55 + a4.xy * .38 * nearF) * ${WATER_DETAIL} * mix(1., .5, smoothstep(60., 1200., dm));
         } else {
           float fw = length(fwidth(p));
           g = vec2(vn(p * .5 + uT * .06) - vn(p * .5 + vec2(.6, 0.) + uT * .06), vn(p * .45 + 7. - uT * .05) - vn(p * .45 + vec2(7., 7.6) - uT * .05)) * .25 * clamp(1. - fw * 1.5, 0., 1.);
@@ -2599,6 +2602,9 @@ const HL = (() => {
         vec3 trans = exp(-L * vec3(.75, .26, .22));
         vec3 under = bed * uSkyI * .95 * trans + scat * (1. - exp(-L * .38));
         vec3 col = mix(under, refl, clamp(fr, 0., 1.));
+        // sun sparkles: tight bright glints where a ripple faces the sun, plus a softer sheen around them
+        float sd2 = max(dot(r, normalize(uSun)), 0.);
+        col += vec3(1., .96, .88) * (pow(sd2, 1400.) * 9. + pow(sd2, 160.) * .35) * uSkyI * (1. - smoothstep(300., 3000., dm));
         gl_FragColor = vec4(col, smoothstep(.0, .45, sd + .05));                                 // the very edge fades onto the shore
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
