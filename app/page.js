@@ -249,6 +249,8 @@ const BASICS_ZOOM = [
         o = s.Y; e = out(); s.Y = clamp(s.Y + s.vy * dt, -${MOVES.depth}, ${MOVES.depth}); if (s.Y === o || out() > e) { s.Y = o; s.vy = 0; }
         o = s.alt; e = out(); s.alt = clamp(s.alt + up * ${MOVES.climb} * dt, 0, ${MOVES.maxAlt}); if (out() > e) s.alt = o; }`],
   ["controls.target.lerp(V(X, FOOT_MM + s.alt * 3.2, -Y), 1 - Math.exp(-dt * 3));", ``],
+  // How it moves: no motor % labels on the drone (the motor speeds card on the right already lists them)
+  [`out.forEach((o, i) => { const sp = spin[SPIN_OF[i]], w = sp.mg.getWorldPosition(V(0, 0, 0)).add(V(0, 46, 0)); placeTag('mv' + i, \`\${i + 1} · \${Math.round(o * 100)}%\`, w, 'c'); });`, ``],
   // control-panel knob values sit out to the side of their knob, not on top of it
   ["placeTag('lf-a', fmt.aoa(st.aoa), b.add(V(0, 34, 0)), 'c');", "window.__coSide = true; placeTag('lf-a', fmt.aoa(st.aoa), b.add(V(0, 34, 0)), 'c'); window.__coSide = false;"],
   ["placeTag('lf-s', fmt.spd(st.spd), kn.add(V(0, 34, 0)), 'c');", "window.__coSide = true; placeTag('lf-s', fmt.spd(st.spd), kn.add(V(0, 34, 0)), 'c'); window.__coSide = false;"],
@@ -292,6 +294,14 @@ const INTRO_TINY = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAoHB
 // card tabs: every card is the width of one of CARD_COLS columns, so all cards are the same size on every tab;
 // a tab with fewer cards uses fewer columns (4 cards = 2 x 2), centred
 const CARD_COLS = 3;
+
+// Morse code under the "Drones 101" title. Standard spacing: dot 1, dash 3, 1 between marks, 3 between letters, 7 between words
+const MORSE_CODE = "-.. . ... .. --. -. . -.. / -... -.-- / .--- .- ...";   // DESIGNED BY JAS
+const MORSE = (() => { const parts = []; let x = 0; const toks = MORSE_CODE.split(" ");
+  toks.forEach((t, i) => { if (t === "/") { x += 4; return; }
+    [...t].forEach((c, j) => { parts.push([x, c === "-"]); x += c === "-" ? 3 : 1; if (j < t.length - 1) x += 1; });
+    if (i < toks.length - 1) x += 3; });
+  return { parts, w: x }; })();
 
 // the loading bar shows for at least this long (ms), so the drone always gets to fly across
 const LOAD_MIN_MS = 900;
@@ -625,7 +635,16 @@ export default function Home() {
               <rect x="21" y="23" width="22" height="18" rx="7" fill="var(--logo)" stroke="#17212d" strokeWidth="3" />
               <circle cx="28" cy="32" r="2.6" fill="#17212d" /><circle cx="36" cy="32" r="2.6" fill="#17212d" />
             </svg>
-            <h1>Drones 101</h1>
+            <div className="title-wrap">
+              <h1>Drones 101</h1>
+              {/* Morse code underline: "DESIGNED BY JAS" */}
+              <svg className="morse" viewBox={`0 -0.25 ${MORSE.w} 1.5`} role="img" aria-label="Designed by Jas">
+                <title>Designed by Jas</title>
+                {MORSE.parts.map(([x, dash], i) => dash
+                  ? <rect key={i} x={x} y="0" width="3" height="1" rx="0.5" />
+                  : <circle key={i} cx={x + 0.5} cy="0.5" r="0.5" />)}
+              </svg>
+            </div>
           </div>
           <div className="tabs" role="tablist">
             {sections.map((s, n) => (
