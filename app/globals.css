@@ -225,3 +225,7 @@ html[data-intro-wait] .ie-ring,html[data-intro-wait] .ie-wait{display:none!impor
 
 /* the first-visit intro has its own enter screen, so the loading bar stays hidden then */
 html[data-intro] .frame-loading{display:none}
+
+/* Morse code underline under the header title ("Designed by Jas"): as wide as the title, in the logo yellow */
+.title-wrap{display:flex;flex-direction:column;gap:calc(5px*var(--t,1))}
+.title-wrap svg.morse{display:block;width:0;min-width:100%;height:auto;fill:var(--logo);overflow:visible}
