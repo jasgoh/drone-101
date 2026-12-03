@@ -229,3 +229,24 @@ html[data-intro] .frame-loading{display:none}
 /* Morse code underline under the header title ("Designed by Jas"): as wide as the title, in the logo yellow */
 .title-wrap{display:flex;flex-direction:column;gap:calc(5px*var(--t,1))}
 .title-wrap svg.morse{display:block;width:0;min-width:100%;height:auto;fill:var(--logo);overflow:visible}
+
+/* ---- phones: a compact header with the tabs in one sideways-scrolling row; lessons fill the rest of the screen ---- */
+@media (max-width:820px){
+  body{height:100vh;height:100dvh;min-height:0;overflow:hidden}
+  .hd{gap:8px 12px;padding-block:10px 0}
+  .mark{width:36px;height:36px}
+  .brand{gap:10px}
+  .brand h1{font-size:1.4rem}
+  .tabs{flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto;gap:8px;padding:2px 14px 12px 2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .tabs::-webkit-scrollbar{display:none}
+  .hd .tab{padding:.55rem .75rem;font-size:.74rem;border-width:2px}
+  .hd .tab[aria-current="page"],.hd .tab[aria-current="page"]:hover{box-shadow:3px 3px 0 #000}
+  main{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 10px 12px;gap:14px}
+  main.full,main.lessonview{grid-template-rows:minmax(0,1fr);overflow:hidden}
+  main.full .stage,main.lessonview .stage{min-height:0;height:100%;padding:0;border-width:3px;box-shadow:4px 4px 0 var(--line)}
+  main.full .view.has-model,main.lessonview .view.has-model{min-height:0;margin:0;border:0}
+  .lesson-back{left:8px;top:8px}
+  main.cards .lgrid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px 14px;padding:4px 6px 20px 2px}
+  main.cards .lpic{height:120px}
+  main.cards .lname{font-size:1.05rem}
+}
