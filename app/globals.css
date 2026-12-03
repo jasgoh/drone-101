@@ -207,23 +207,21 @@ html[data-intro-go] .ie-drone{animation:ie-fly 4s cubic-bezier(.3,.5,.3,1) forwa
 html[data-intro-wait] .ie-ring,html[data-intro-wait] .ie-wait{display:none!important}
 @media (prefers-reduced-motion:reduce){html[data-intro-go] .intro-enter,html[data-intro-go] .ie-drone{animation:none}}
 
-/* while a lesson's 3D scene is loading: a bar that fills, with the little drone flying along its edge */
+/* while a lesson's 3D scene is loading: a bar that fills, with a side-on racing drone flying above its edge and a dashed trail.
+   page.js animates the fill, the trail and the rider together with one timing (transform only, so it stays smooth) */
 .frame-loading{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding-top:56px;pointer-events:none;
-  background:#FAFAF8;transition:opacity .4s ease .25s}
+  background:#FAFAF8;transition:opacity .4s ease}
 .frame-loading.done{opacity:0}
 .fl-track{position:relative;width:min(360px,60%);height:12px;border:3px solid #17212d;border-radius:999px;background:#fff;box-shadow:3px 3px 0 #17212d}
-.fl-fill{position:absolute;left:0;top:0;bottom:0;width:92%;border-radius:999px;background:#F6B027;transform-origin:left center;transform:scaleX(.02);
-  animation:fl-grow 3.2s cubic-bezier(.15,.7,.3,1) forwards}
-.fl-drone{position:absolute;bottom:calc(100% + 12px);left:0;width:96px;height:48px;margin-left:-48px;animation:fl-fly 3.2s cubic-bezier(.15,.7,.3,1) forwards,fl-pitch .6s ease-in-out infinite alternate}
-.fl-trail{position:absolute;left:2%;bottom:calc(100% + 33px);width:90%;border-top:2px dashed #b4bac4;transform-origin:left;transform:scaleX(0);animation:fl-trail 3.2s cubic-bezier(.15,.7,.3,1) forwards}
+.fl-fill{position:absolute;left:0;top:0;bottom:0;width:100%;border-radius:999px;background:#F6B027;transform-origin:left center;transform:scaleX(.02);will-change:transform}
+.fl-trail{position:absolute;left:0;bottom:calc(100% + 33px);width:100%;border-top:2px dashed #b4bac4;transform-origin:left;transform:scaleX(0);will-change:transform}
+.fl-rider{position:absolute;left:0;bottom:calc(100% + 12px);width:100%;height:48px;will-change:transform}
+.fl-drone{position:absolute;left:-48px;bottom:0;width:96px;height:48px;animation:fl-pitch .6s ease-in-out infinite alternate}
 .fl-prop{transform-box:fill-box;transform-origin:center;animation:fl-blur .12s linear infinite}
-.frame-loading.done .fl-fill{animation:none;transform:scaleX(1.087);transition:transform .25s ease-in}
-.frame-loading.done .fl-drone{animation:none;left:100%;rotate:10deg;transition:left .25s ease-in}
-.frame-loading.done .fl-trail{animation:none;transform:scaleX(1.087);transition:transform .25s ease-in}
 .fl-text{font:700 11px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:#5b6878}
-@keyframes fl-grow{to{transform:scaleX(1)}}
-@keyframes fl-fly{from{left:2%}to{left:92%}}
-@keyframes fl-pitch{from{rotate:8deg;translate:0 0}to{rotate:12deg;translate:0 -3px}}
-@keyframes fl-trail{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes fl-pitch{from{transform:rotate(8deg) translateY(0)}to{transform:rotate(12deg) translateY(-3px)}}
 @keyframes fl-blur{from{opacity:.95}to{opacity:.35}}
-@media (prefers-reduced-motion:reduce){.fl-fill,.fl-drone,.fl-trail{animation-duration:6s}.fl-drone{animation-iteration-count:1,0}.fl-prop{animation:none}}
+@media (prefers-reduced-motion:reduce){.fl-drone,.fl-prop{animation:none}}
+
+/* the first-visit intro has its own enter screen, so the loading bar stays hidden then */
+html[data-intro] .frame-loading{display:none}
