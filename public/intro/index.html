@@ -2678,9 +2678,16 @@ const HL = (() => {
     const ready = !!hdr && U.uTexOn.value > 0 && bouldersOn, sig = camSig();
     if (frozen && !same(sig, frozenSig)) unfreeze();
     if (!frozen) { stableT = same(sig, lastSig) ? stableT + dt : 0; lastSig = sig; if (stableT > 0.3 && ready) freeze(sig); } }
-  const PR_MAX = Math.min(window.devicePixelRatio || 1, 1.5), PR_MIN = 0.75; let pr = Math.min(PR_MAX, 1.25), ft = 1 / 60, prWait = 0;
+  const PR_MAX = Math.min(window.devicePixelRatio || 1, 1.5), PR_MIN = Math.min(1, window.devicePixelRatio || 1); let pr = PR_MAX, ft = 1 / 60, prWait = 0;
+  // the Drones 101 site blows this page up to fill the screen during the fly-in: it says by how much, and the scene is drawn that much sharper
+  addEventListener('message', e => { if (!e.data || e.data.type !== 'd101-intro-scale') return; window.__prBoost = Math.max(1, +e.data.s || 1);
+    const want = window.__prBoost > 1.01 ? Math.min(2.5, (window.devicePixelRatio || 1) * window.__prBoost) : PR_MAX; if (Math.abs(pr - want) > 0.01) { pr = want; renderer.setPixelRatio(pr); } });
   renderer.setPixelRatio(pr);
-  function adaptRes(dt) { if (!(dt > 0) || dt > 0.25) return; ft += (dt - ft) * 0.05; prWait -= dt; if (prWait > 0) return;
+  function adaptRes(dt) {
+    const B = window.__prBoost || 1;
+    if (B > 1.01) { const want = Math.min(2.5, (window.devicePixelRatio || 1) * B); if (Math.abs(pr - want) > 0.01) { pr = want; renderer.setPixelRatio(pr); } return; }   // full screen: draw at full sharpness
+    if (pr > PR_MAX + 0.01) { pr = PR_MAX; renderer.setPixelRatio(pr); }
+    if (!(dt > 0) || dt > 0.25) return; ft += (dt - ft) * 0.05; prWait -= dt; if (prWait > 0) return;
     let n = pr; if (ft > 1 / 40) n = Math.max(PR_MIN, pr - 0.15); else if (ft < 1 / 57 && pr < PR_MAX) n = Math.min(PR_MAX, pr + 0.1);
     if (n !== pr) { pr = n; renderer.setPixelRatio(pr); prWait = 1.2; } }
   function tick(dt, nearHint) { if (!on) return; if (!frozen) adaptRes(dt); dome.position.copy(camera.position); U.uT.value += dt;
