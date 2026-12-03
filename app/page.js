@@ -316,11 +316,64 @@ html.db #dbnext,html.db #dbback{bottom:${NAV_BOTTOM}px!important}</style>
 k();addEventListener('resize',k);
 /* lessons: at most SPEC_ROWS numbers on the right, and the white card fits between them and Next step (it scrolls inside if needed) */
 function fitCard(){var c=document.getElementById('dbcard'),sp=document.getElementById('dbspecs'),nx=document.getElementById('dbnext');if(!c||!sp||!nx)return;
+if(document.documentElement.classList.contains('mob')){c.style.removeProperty('max-height');c.style.removeProperty('bottom');return;}
 if(c.classList.contains('big')){c.style.removeProperty('max-height');c.style.removeProperty('bottom');return;}
 var z=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--k'))||1,H=innerHeight,top=sp.getBoundingClientRect().bottom+12,nt=nx.getBoundingClientRect().top-12;
 if(!sp.getBoundingClientRect().height)top=nt-(H*0.6);
 c.style.setProperty('bottom',((H-nt)/z).toFixed(1)+'px','important');c.style.setProperty('max-height',(Math.max(80,nt-top)/z).toFixed(1)+'px','important');}
 addEventListener('resize',fitCard);setInterval(fitCard,250);})();</script></head>`;
+
+// Phones: every lesson is laid out top-to-bottom instead of over the 3D view. The 3D view takes the top MOB_VIEW of
+// the screen; the text, numbers, controls, info card and sections sit in a scrolling panel underneath, with Back /
+// Next step pinned to the bottom. (The lesson's own code is told the screen is only as tall as the 3D view, so its
+// camera and labels fit that area.)
+const MOB_W = 640, MOB_VIEW = 0.46;
+const MOBILE_LESSON = `<script>(function(){if(innerWidth>${MOB_W})return;var d=document.documentElement;d.classList.add('mob');
+var full=function(){return d.clientHeight||screen.height},vh=function(){return Math.round(full()*${MOB_VIEW})};
+try{Object.defineProperty(window,'innerHeight',{configurable:true,get:vh});}catch(e){}
+var setVar=function(){d.style.setProperty('--vh',vh()+'px')};setVar();addEventListener('resize',setVar);
+var t0=Date.now();function build(){var hud=document.getElementById('dbhud');if(!hud||!document.getElementById('dbnext')){if(Date.now()-t0<30000)requestAnimationFrame(build);return;}
+var P=document.createElement('div');P.id='mobpanel';document.body.appendChild(P);var put=function(id){var e=typeof id==='string'?document.getElementById(id):id;if(e)P.appendChild(e);return e;};
+put('dbtop');put(hud);put('dbspecs');put('dbctl');put('dbcard');put('dbdim');
+var sec=hud.querySelector('.sec'),secs=document.getElementById('dbsecs');if(sec)put(sec);if(secs)put(secs);
+var nav=document.createElement('div');nav.id='mobnav';P.appendChild(nav);['dbback','dbnext'].forEach(function(id){var e=document.getElementById(id);if(e)nav.appendChild(e);});
+document.getElementById('dbnext').addEventListener('click',function(){P.scrollTo({top:0,behavior:'smooth'});});
+secs&&secs.addEventListener('click',function(){P.scrollTo({top:0,behavior:'smooth'});});}
+build();})();</script>
+<style>
+html.mob,html.mob body{overflow:hidden!important;height:100%}
+html.mob body>canvas{position:fixed!important;left:0;top:0}
+html.mob #dbtags{bottom:auto!important;height:var(--vh);overflow:hidden}
+#mobpanel{position:fixed;left:0;right:0;top:var(--vh);bottom:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;z-index:5;box-sizing:border-box;
+  display:flex;flex-direction:column;gap:12px;padding:12px 14px 0;background:#f4f4f1;border-top:2px solid #17212d;border-radius:14px 14px 0 0;box-shadow:0 -6px 18px rgba(17,19,23,.10)}
+#mobpanel>*,#mobpanel #dbhud>*{position:static!important;inset:auto!important;transform:none!important;width:auto!important;max-width:none!important;zoom:1!important;margin:0!important;flex:none}
+#mobpanel>#dbcard:not(.big){max-height:none!important;box-sizing:border-box}
+#mobpanel #dbcard.big{position:fixed!important;left:50%!important;top:50%!important;transform:translate(-50%,-50%)!important;width:92vw!important;max-height:80vh!important;zoom:1!important}
+#mobpanel #dbhud{background:none!important;box-shadow:none!important;padding:0!important;backdrop-filter:none!important}
+#mobpanel #dbhud h1{font-size:30px!important;line-height:1.02!important;margin:4px 0 6px!important}
+#mobpanel #dbhud .tag{font-size:14px!important;line-height:1.5!important;text-align:left!important;margin-bottom:8px!important}
+#mobpanel #dbhud .try{font-size:13px!important;margin-bottom:8px!important}
+#mobpanel #dbspecs{display:flex!important;gap:10px;text-align:left!important}
+#mobpanel #dbspecs .spec{flex:1 1 0;min-width:0;padding:6px 0 4px!important;border-bottom-width:0!important;border-top:1.5px solid rgba(17,19,23,.22)}
+#mobpanel #dbspecs .spec b{font-size:24px!important}#mobpanel #dbspecs .spec b.txt{font-size:17px!important}
+#mobpanel #dbtop{display:flex!important;flex-wrap:wrap;gap:6px!important;justify-content:flex-start!important}
+html.mob.mob #mobpanel #dbctl{display:grid!important;max-width:none!important;bottom:auto!important;grid-template-columns:162px 1fr;justify-content:center!important;align-items:center;gap:8px 10px!important}
+html.mob.mob #mobpanel #dbctl>*{max-width:100%;min-width:0}
+html.mob.mob #mobpanel #dbctl>:not(.radio):not(.hz){grid-column:1/-1}
+html.mob.mob #mobpanel #dbctl .radio{grid-column:1!important;grid-row:1!important;width:162px!important;height:174px!important}
+html.mob.db #mobpanel #dbctl #keys{transform:scale(.6)!important}
+html.mob.mob #mobpanel #dbctl .hz{width:auto!important;grid-column:2!important;grid-row:1!important;order:0!important;align-self:center!important;margin:0!important}html.mob.mob #mobpanel #dbctl .hz canvas{width:118px!important;height:118px!important}
+html.mob.mob #mobpanel #dbctl .sl{width:100%;box-sizing:border-box;justify-content:space-between}
+html.mob.mob #mobpanel #dbctl input[type=range]{flex:1;width:auto!important;min-width:0}
+#mobpanel #dbsecs{display:grid!important;grid-template-columns:1fr 1fr!important}
+#mobpanel .sec{margin-bottom:-4px!important}
+#mobpanel>#mobnav{position:sticky!important;z-index:10!important;top:auto!important;bottom:0!important;left:auto!important;right:auto!important;display:flex;justify-content:space-between;align-items:center;gap:10px;margin:auto -14px 0!important;padding:8px 14px calc(10px + env(safe-area-inset-bottom,0px));
+  background:#f4f4f1;border-top:1px solid rgba(17,19,23,.12)}
+#mobpanel>#dbdim{position:fixed!important;inset:0!important;width:auto!important}
+#mobnav #dbback,#mobnav #dbnext{position:static!important;inset:auto!important;transform:none!important;zoom:1!important;padding:8px 16px 8px 10px!important;gap:10px!important}
+#mobnav #dbnext{padding:8px 10px 8px 18px!important}
+#mobnav .t{font-size:16px!important}#mobnav svg{width:18px;height:18px;padding:6px!important}
+</style>`;
 
 // Lesson files are downloaded once and kept in memory, so opening a tab or card a second time needs no download.
 // After the page has settled, every lesson is fetched quietly in the background (one at a time), so even the first
@@ -398,7 +451,7 @@ function ModelFrame({ src, title, patches, cover }) {
         if (!alive) return;
         let out = t;
         patches.forEach(([a, b]) => { out = out.split(a).join(b); });
-        out = out.replace("</head>", UI_SCALE);
+        out = out.replace("</head>", UI_SCALE).replace("<head>", "<head>" + MOBILE_LESSON);
         setDoc(out);
       })
       .catch(() => alive && setDoc(null));
