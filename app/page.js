@@ -304,9 +304,11 @@ function prefetchLessons() {
 function ModelFrame({ src, title, patches, cover }) {
   const [doc, setDoc] = useState(undefined); // undefined = loading, null = failed, string = ready
   const [shown, setShown] = useState(false);  // the lesson page has loaded inside the frame
+  const [gone, setGone] = useState(false);    // the loading bar has finished and faded away
 
+  useEffect(() => { if (!shown) return; const t = setTimeout(() => setGone(true), 650); return () => clearTimeout(t); }, [shown]);
   useEffect(() => {
-    let alive = true; setShown(false);
+    let alive = true; setShown(false); setGone(false);
     getDoc(src)
       .then((t) => {
         if (!alive) return;
@@ -319,7 +321,23 @@ function ModelFrame({ src, title, patches, cover }) {
     return () => { alive = false; };
   }, [src, patches]);
 
-  const spinner = !cover && !shown ? <div className="frame-loading" role="status" aria-label="Loading the lesson"><span /></div> : null;
+  // loading bar: fills while the 3D scene builds, with a side-on racing drone flying above its edge, leaving a dashed trail
+  const spinner = !cover && !gone ? (
+    <div className={"frame-loading" + (shown ? " done" : "")} role="status" aria-label="Loading the lesson">
+      <div className="fl-track">
+        <div className="fl-fill" />
+        <div className="fl-trail" />
+        <svg className="fl-drone" viewBox="0 0 120 60" aria-hidden="true">
+          <ellipse className="fl-prop" cx="22" cy="14" rx="20" ry="3.2" fill="#8fd18f" /><ellipse className="fl-prop" cx="98" cy="14" rx="20" ry="3.2" fill="#8fd18f" style={{ animationDelay: ".06s" }} />
+          <rect x="19" y="15" width="6" height="12" rx="2" fill="#17212d" /><rect x="95" y="15" width="6" height="12" rx="2" fill="#17212d" />
+          <rect x="8" y="26" width="104" height="7" rx="3" fill="#17212d" />
+          <rect x="40" y="12" width="34" height="15" rx="4" fill="#F6B027" stroke="#17212d" strokeWidth="3" /><rect x="50" y="5" width="12" height="8" rx="2" fill="#17212d" />
+          <rect x="78" y="18" width="14" height="10" rx="3" fill="#2a2f36" /><circle cx="90" cy="23" r="3.4" fill="#3d6fd6" />
+        </svg>
+      </div>
+      <div className="fl-text">Loading the 3D lesson</div>
+    </div>
+  ) : null;
   if (doc === undefined) return spinner;
   const props = doc ? { srcDoc: doc } : { src };
   if (cover) return <iframe className="cover" title="" aria-hidden="true" tabIndex={-1} loading="lazy" {...props} />;
