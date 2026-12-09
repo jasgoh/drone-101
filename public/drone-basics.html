@@ -1034,6 +1034,8 @@ const C = hex => new THREE.Color(hex);   // sRGB hex -> linear colour
 const envMat = o => new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, envMapIntensity: 0.35, ...o });
 const skyGrad = stops => { const t = canvasTex(4, 512, (c, w, h) => { const g = c.createLinearGradient(0, 0, 0, h); stops.forEach(([o, col]) => g.addColorStop(o, col)); c.fillStyle = g; c.fillRect(0, 0, w, h); }).tex; t.mapping = THREE.EquirectangularReflectionMapping; return t; };
 const speckTex = (base, n, col) => canvasTex(256, 256, (c, w, h) => { c.fillStyle = base; c.fillRect(0, 0, w, h); for (let i = 0; i < n; i++) { c.fillStyle = col(); const s = 1 + rng() * 2.5; c.fillRect(rng() * w, rng() * h, s, s); } }, [1, 1]).tex;
+// flat things laid on another surface (road paint, lawns, pads, signs): drawn slightly toward the camera so they never flicker against what they sit on
+const DECAL = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 };
 const IM = (env, geo, mat, n, cast = true) => { const m = new THREE.InstancedMesh(geo, mat, Math.max(1, n)); m.count = n; m.castShadow = cast; m.receiveShadow = true; env.group.add(m); return m; };
 function newEnv(o) { const env = { group: new THREE.Group(), col: { cones: [], spheres: [], cyls: [], boxes: [] }, near: () => EMPTY, spawn: [0, 0], ...o }; env.group.visible = false; flyWorld.add(env.group); return env; }
 
@@ -1353,7 +1355,7 @@ const CITY_PROPS = (() => ({
   lamp: mergeGeometries([cyg(0.09, 7.5, 0, 3.75, 0, 0x3b3f44, 8, 0.06), cyg(0.18, 0.5, 0, 0.25, 0, 0x2e3135, 8), bxg(2.2, 0.08, 0.08, 1.05, 7.45, 0, 0x3b3f44), bxg(0.75, 0.16, 0.36, 2.1, 7.4, 0, 0x50545a), bxg(0.6, 0.03, 0.26, 2.1, 7.31, 0, 0xe8e4d2)]),
   signal: mergeGeometries([cyg(0.12, 5.6, 0, 2.8, 0, 0x2f3236, 8, 0.1), bxg(5.2, 0.12, 0.12, 2.6, 5.45, 0, 0x2f3236), bxg(0.36, 1.05, 0.32, 5.0, 4.85, 0, 0x1d1f22), bxg(0.2, 0.2, 0.05, 5.0, 5.18, 0.17, 0x5a1410), bxg(0.2, 0.2, 0.05, 5.0, 4.86, 0.17, 0x5a4a10), bxg(0.2, 0.2, 0.05, 5.0, 4.54, 0.17, 0x3cff7a),
     bxg(0.3, 0.6, 0.25, 0.25, 2.6, 0, 0x1d1f22), bxg(0.18, 0.18, 0.04, 0.25, 2.75, 0.13, 0xf0f0f0)]),
-  planter: mergeGeometries([bxg(1.6, 0.55, 1.6, 0, 0.275, 0, 0x9d988f), bxg(1.4, 0.05, 1.4, 0, 0.53, 0, 0x3d3226)]),
+  planter: mergeGeometries([bxg(1.6, 0.55, 1.6, 0, 0.275, 0, 0x9d988f), bxg(1.4, 0.05, 1.4, 0, 0.55, 0, 0x3d3226)]),
   car: mergeGeometries([bxg(1.8, 0.62, 4.4, 0, 0.66, 0, 0xffffff), bxg(1.62, 0.5, 2.3, 0, 1.22, -0.2, 0x14181c), bxg(1.64, 0.06, 2.0, 0, 1.5, -0.25, 0xffffff), bxg(1.84, 0.18, 0.15, 0, 0.45, 2.22, 0x2a2c2f), bxg(1.84, 0.18, 0.15, 0, 0.45, -2.22, 0x2a2c2f),
     bxg(0.35, 0.12, 0.05, 0.6, 0.82, 2.21, 0xf4f1e0), bxg(0.35, 0.12, 0.05, -0.6, 0.82, 2.21, 0xf4f1e0), bxg(0.35, 0.12, 0.05, 0.62, 0.82, -2.21, 0x8a0d0d), bxg(0.35, 0.12, 0.05, -0.62, 0.82, -2.21, 0x8a0d0d),
     ...[[1, 1.4], [1, -1.4], [-1, 1.4], [-1, -1.4]].map(([a, b]) => vcol(new THREE.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(PI / 2).translate(a * 0.82, 0.33, b), 0x111214))]) }))();
@@ -1393,7 +1395,7 @@ function buildCity() {
     const free = (cx, cz, r) => cx - r > x0 + inset && cx + r < x1 - inset && cz - r > z0 + inset && cz + r < z1 - inset;
     const place = (r) => { for (let k = 0; k < 8; k++) { const cx = x0 + inset + r + R() * Math.max(0.01, w - 2 * inset - 2 * r), cz = z0 + inset + r + R() * Math.max(0.01, d - 2 * inset - 2 * r); if (free(cx, cz, r)) return [cx, cz]; } return null; };
     if (tall && si === 0 && w > 16 && d > 16 && R() < 0.5) {   // helipad
-      const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2; gprop('heli', cx, top + 0.03, cz, 0, Math.min(w, d) * 0.7); b.push({ x0: cx - 1, x1: cx + 1, z0: cz - 1, z1: cz + 1, y0: top, y1: top + 0.05 });
+      const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2; gprop('heli', cx, top + 0.05, cz, 0, Math.min(w, d) * 0.7); b.push({ x0: cx - 1, x1: cx + 1, z0: cz - 1, z1: cz + 1, y0: top, y1: top + 0.05 });
       for (let k = 0; k < Math.floor(w / 2); k++) { prop(ch, 'rail', x0 + k * 2, top, z0 + 0.2, 0); prop(ch, 'rail', x0 + k * 2, top, z1 - 0.2, 0); }
       for (let k = 0; k < Math.floor(d / 2); k++) { prop(ch, 'rail', x0 + 0.2, top, z0 + k * 2, -PI / 2); prop(ch, 'rail', x1 - 0.2, top, z0 + k * 2, -PI / 2); }
       return; }
@@ -1410,7 +1412,7 @@ function buildCity() {
     const faces = [[x1, 0, 1, 0, z0, z1], [x0, 0, -1, 0, z0, z1], [0, z1, 0, 1, x0, x1], [0, z0, 0, -1, x0, x1]];
     faces.forEach(([fx, fz, nx, nz, a0, a1]) => { for (let t = a0 + 3; t < a1 - 3; t += 6) { const px = nx ? fx : t, pz = nz ? fz : t, ry = Math.atan2(nx, nz);
       if (R() < 0.42) gprop('awning', px + nx * 0.7, KERB + 3.15, pz + nz * 0.7, ry, 1, [0xa7322b, 0x2f5d3a, 0x22304f, 0xb07a2a, 0x6b2f4f, 0x2d6a73][Math.floor(R() * 6)]);
-      if (R() < 0.45) gprop('sign' + Math.floor(R() * SIGNS.length), px + nx * 0.06, KERB + 3.78, pz + nz * 0.06, ry); } }); }
+      if (R() < 0.45) gprop('sign' + Math.floor(R() * SIGNS.length), px + nx * 0.08, KERB + 3.78, pz + nz * 0.08, ry); } }); }
 
   const pick = dist => { const downtown = sm(520, 140, dist), r = R(); return r < 0.55 * downtown ? 0 : r < 0.55 * downtown + 0.12 ? 2 : (dist > 420 && R() < 0.5) ? 3 : [1, 2, 3, 1][Math.floor(R() * 4)]; };
   const parks = [], kerbs = [];
@@ -1467,8 +1469,8 @@ function buildCity() {
     kerbs.forEach(([x, z], k) => im.setMatrixAt(k, M4.makeTranslation(x, 0, z))); }
   // parks
   { const grassT = canvasTex(256, 256, (c, w, h) => { c.fillStyle = '#4e7a2c'; c.fillRect(0, 0, w, h); for (let i = 0; i < 6000; i++) { c.fillStyle = `rgba(${R() < .5 ? '30,50,15' : '150,180,90'},${0.15 + R() * 0.3})`; c.fillRect(R() * w, R() * h, 1.5, 1.5); } }, [12, 12]).tex;
-    const im = IM(env, new THREE.PlaneGeometry(BLK - 4, BLK - 4).rotateX(-PI / 2), envMat({ map: grassT }), parks.length, false);
-    parks.forEach(([x, z], k) => { im.setMatrixAt(k, M4.makeTranslation(x, KERB + 0.01, z)); for (let t = 0; t < 9; t++) { const a = R() * TAU, r = 16 + R() * 11; gprop('tree', x + Math.cos(a) * r, KERB, z + Math.sin(a) * r, R() * TAU, 7 + R() * 5); } }); }
+    const im = IM(env, new THREE.PlaneGeometry(BLK - 4, BLK - 4).rotateX(-PI / 2), envMat({ map: grassT, ...DECAL }), parks.length, false);
+    parks.forEach(([x, z], k) => { im.setMatrixAt(k, M4.makeTranslation(x, KERB + 0.02, z)); for (let t = 0; t < 9; t++) { const a = R() * TAU, r = 16 + R() * 11; gprop('tree', x + Math.cos(a) * r, KERB, z + Math.sin(a) * r, R() * TAU, 7 + R() * 5); } }); }
   // lane markings, stop lines and zebra crossings (flat planes)
   { const marks = [], flat = new THREE.PlaneGeometry(1, 1).rotateX(-PI / 2);
     for (let s = -N; s < N; s++) { const c = s * PITCH + PITCH / 2;
@@ -1477,8 +1479,8 @@ function buildCity() {
       for (let s2 = -N; s2 < N; s2++) { const c2 = s2 * PITCH + PITCH / 2; if (Math.abs(c2) > 460) continue;
         for (const sg of [-1, 1]) { for (let k = -7; k <= 7; k++) { marks.push([c + k * 1.0, c2 + sg * 10, 0.5, 3], [c2 + sg * 10, c + k * 1.0, 3, 0.5]); }
           marks.push([c + sg * 4, c2 + sg * 12.2, 7.6, 0.4], [c2 - sg * 12.2, c + sg * 4, 0.4, 7.6]); } } }
-    const im = IM(env, flat, envMat({ color: 0xe6e3d8, roughness: 0.7 }), marks.length, false);
-    marks.forEach(([x, z, w, d], k) => im.setMatrixAt(k, M4.compose(V(x, 0.012, z), Q4.identity(), V(w, 1, d)))); }
+    const im = IM(env, flat, envMat({ color: 0xe6e3d8, roughness: 0.7, ...DECAL }), marks.length, false);
+    marks.forEach(([x, z, w, d], k) => im.setMatrixAt(k, M4.compose(V(x, 0.02, z), Q4.identity(), V(w, 1, d)))); }
   // street lights, traffic signals, planters with trees, parked cars
   for (let i = -N; i <= N; i++) for (let j = -N; j <= N; j++) { const cx = i * PITCH, cz = j * PITCH, dist = Math.hypot(cx, cz), ch = chunkOf(cx, cz); if (dist > 600) continue;
     const e = BLK / 2 - 0.6;
@@ -1509,13 +1511,13 @@ function buildCity() {
       env.col.spheres.push({ x, y: y + 0.6 * H, z, r: 0.33 * H }); env.col.cyls.push({ x, z, y0: y, y1: y + 0.5 * H, r: 0.05 * H }); }); }
   { const heli = glob.heli || [], t = canvasTex(256, 256, (c, w, h) => { c.fillStyle = '#3c3f43'; c.fillRect(0, 0, w, h); c.strokeStyle = '#f0c419'; c.lineWidth = 10; c.beginPath(); c.arc(128, 128, 104, 0, TAU); c.stroke();
       c.strokeStyle = '#f4f4f4'; c.lineWidth = 6; c.strokeRect(10, 10, 236, 236); c.fillStyle = '#f4f4f4'; c.font = 'bold 130px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('H', 128, 136); }).tex;
-    const im = IM(env, new THREE.PlaneGeometry(1, 1).rotateX(-PI / 2), envMat({ map: t, roughness: 0.8 }), heli.length, false); heli.forEach(([x, y, z, ry, s], k) => im.setMatrixAt(k, M4.compose(V(x, y, z), Q4.identity(), V(s, 1, s)))); }
+    const im = IM(env, new THREE.PlaneGeometry(1, 1).rotateX(-PI / 2), envMat({ map: t, roughness: 0.8, ...DECAL }), heli.length, false); heli.forEach(([x, y, z, ry, s], k) => im.setMatrixAt(k, M4.compose(V(x, y, z), Q4.identity(), V(s, 1, s)))); }
   { const aw = glob.awning || [], g = new THREE.BoxGeometry(5, 0.1, 1.4).rotateX(0.3), im = IM(env, g, envMat({ color: 0xffffff, roughness: 0.8 }), aw.length);
     aw.forEach(([x, y, z, ry, s, col], k) => { Q4.setFromAxisAngle(UPY, ry); im.setMatrixAt(k, M4.compose(V(x, y, z), Q4, V(1, 1, 1))); im.setColorAt(k, C(col)); }); }
   SIGNS.forEach((name, si) => { const list = glob['sign' + si]; if (!list) return;
     const t = canvasTex(512, 96, (c, w, h) => { const bg = ['#1f2a36', '#f3efe6', '#7a1f1f', '#20402c', '#2b2b2b', '#e6c34a'][si % 6]; c.fillStyle = bg; c.fillRect(0, 0, w, h); c.fillStyle = ['#f3efe6', '#1f2a36', '#f6e7c8', '#f0eadc', '#f2c14e', '#2b2b2b'][si % 6];
       c.font = 'bold 60px Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(name, w / 2, h / 2 + 3); }).tex;
-    const im = IM(env, new THREE.PlaneGeometry(4.2, 0.7), envMat({ map: t, roughness: 0.6 }), list.length, false);
+    const im = IM(env, new THREE.PlaneGeometry(4.2, 0.7), envMat({ map: t, roughness: 0.6, ...DECAL }), list.length, false);
     list.forEach(([x, y, z, ry], k) => { Q4.setFromAxisAngle(UPY, ry); im.setMatrixAt(k, M4.compose(V(x, y, z), Q4, V(1, 1, 1))); }); });
   // moving traffic: cars cruising both directions along the central streets
   const movers = [];
@@ -1697,7 +1699,7 @@ function resetFlight() { const g = groundAt(0, 0); S.p.set(0, g + FOOT, 0); S.v.
 
 // ---------------------------------------------------------------- cameras
 const fpvWorld = V(), camPos = V(), camLook = V(), _v2 = new THREE.Vector2();
-function setCamMode(m) { camMode = m; camera.fov = m === 'fpv' ? 90 : 62; camera.updateProjectionMatrix(); $('camTxt').textContent = m === 'fpv' ? 'FPV' : 'CHASE'; }
+function setCamMode(m) { camMode = m; camera.fov = m === 'fpv' ? 90 : 62; if (flying) camera.near = m === 'fpv' ? 0.03 : 0.1; camera.updateProjectionMatrix(); $('camTxt').textContent = m === 'fpv' ? 'FPV' : 'CHASE'; }
 function updateCam(dt) {
   if (camMode === 'fpv') { fpvMount.getWorldPosition(camera.position); fpvMount.getWorldQuaternion(camera.quaternion); return; }
   _e.setFromQuaternion(S.q, 'YXZ'); const fx = -Math.sin(_e.y), fz = -Math.cos(_e.y);
