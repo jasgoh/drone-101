@@ -58,7 +58,13 @@
   #fhud .batbox i { display: block; height: 100%; width: 100%; background: #3ccf6e; border-radius: 1px; }
   #fhud .mbars { display: flex; gap: 4px; height: 26px; align-items: flex-end; }
   #fhud .mbars i { display: block; width: 9px; height: 0; background: #7fd1ff; border-radius: 2px 2px 0 0; }
-  @media (max-width: 700px) { #fhud { gap: 10px; padding: 8px 10px; } #fhud .mot, #fhud .cam { display: none; } }
+  #fhud .dbar i { display: block; height: 100%; width: 0; background: #3ccf6e; }
+  #fhud #dmgTxt, #fhud #wndLbl { white-space: nowrap; }
+  #fhud .wnd { display: flex; align-items: center; gap: 6px; }
+  #fhud .wnd svg { width: 20px; height: 20px; display: block; }
+  #fhud .real b { font-size: 15px; padding-top: 4px; }
+  @media (max-width: 700px) { #fhud { gap: 10px; padding: 8px 10px; } #fhud .mot, #fhud .cam, #fhud .real { display: none; } #fhud .cell { min-width: 44px; } #fhud .batbox { width: 64px; } #fhud b { font-size: 19px; } #fhud span { font-size: 10px; } }
+  @media (max-width: 420px) { #fhud .wind { display: none; } }
   #envs { display: none; gap: 0; }
   body.flying #envs { display: inline-flex; }
   #envs button { border-radius: 0; margin-left: -1px; }
@@ -253,14 +259,17 @@
 <div id="xlabels"><svg></svg></div>
 <div id="views"><button data-view="show" class="on">Showcase</button><button data-view="xray">X-Ray</button></div>
 <div id="legend"></div>
-<div id="keys"><canvas id="sticks"></canvas><div class="kh"><b>W/S</b> throttle · <b>A/D</b> yaw · <b>↑↓←→</b> pitch &amp; roll<br><b>C</b> camera · <b>E</b> world · <b>R</b> reset · <b>Esc</b> exit<br>or drag the sticks with mouse / finger</div></div>
+<div id="keys"><canvas id="sticks"></canvas><div class="kh"><b>W/S</b> throttle · <b>A/D</b> yaw · <b>↑↓←→</b> pitch &amp; roll<br><b>C</b> camera · <b>E</b> world · <b>R</b> reset &amp; repair · <b>Esc</b> exit<br><b>V</b> wind · <b>N</b> real / ideal sensors<br>or drag the sticks with mouse / finger</div></div>
 <div id="msg"></div>
 <div id="fhud">
   <div class="cell"><b id="spd">0</b><span>KM/H</span></div>
   <div class="cell"><b id="alt">0.0</b><span>ALT M</span></div>
   <div class="cell"><b id="thr">0</b><span>THROTTLE %</span><div class="tbar"><i id="thrBar"></i></div></div>
   <div class="cell"><div class="batbox"><i id="batBar"></i></div><span id="batTxt">100% · 25.2 V</span></div>
+  <div class="cell dmg"><b id="dmg">0%</b><span id="dmgTxt">DAMAGE · OK</span><div class="tbar dbar"><i id="dmgBar"></i></div></div>
   <div class="cell mot"><div class="mbars"><i></i><i></i><i></i><i></i></div><span>FL FR BL BR</span></div>
+  <div class="cell wind"><div class="wnd"><svg viewBox="-10 -10 20 20"><path id="windArr" d="M0 -9 L6 5 L0 2 L-6 5Z" fill="#dfe5ec"/></svg><b id="wndTxt">0</b></div><span id="wndLbl">WIND M/S · V</span></div>
+  <div class="cell real"><b id="realTxt">REAL</b><span>N: SENSORS</span></div>
   <div class="cell cam"><b id="camTxt">CHASE</b><span>C SWITCHES</span></div>
 </div>
 <div id="err">The 3D library could not load. Check your internet connection and reload.</div>
@@ -1092,7 +1101,7 @@ function plantBroad(env, spots, hMin = 6, hMax = 12) {
   const greens = [0x3f6b2a, 0x4f7d31, 0x5d8a35, 0x37602a, 0x6b8f3a].map(C);
   spots.forEach(([x, z], k) => { const H = hMin + (hMax - hMin) * rng(), y = env.ground(x, z) - 0.1; Q4.setFromAxisAngle(UPY, rng() * TAU); M4.compose(V(x, y, z), Q4, V(H * (0.9 + 0.3 * rng()), H, H * (0.9 + 0.3 * rng())));
     can.setMatrixAt(k, M4); tr.setMatrixAt(k, M4); can.setColorAt(k, greens[Math.floor(rng() * greens.length)]);
-    env.col.spheres.push({ x, y: y + 0.6 * H, z, r: 0.33 * H }); env.col.cyls.push({ x, z, y0: y, y1: y + 0.5 * H, r: 0.05 * H }); }); }
+    env.col.spheres.push({ x, y: y + 0.6 * H, z, r: 0.33 * H, soft: 1 }); env.col.cyls.push({ x, z, y0: y, y1: y + 0.5 * H, r: 0.05 * H }); }); }
 const clusterSpots = (centres, spread, singles, rMin, rMax, keepOut) => { const s = [];
   centres.forEach(([cx, cz, n]) => { for (let k = 0; k < n; k++) { const a = rng() * TAU, r = Math.sqrt(rng()) * spread; s.push([cx + Math.cos(a) * r, cz + Math.sin(a) * r]); } });
   for (let k = 0; k < singles; k++) { const a = rng() * TAU, r = rMin + rng() * (rMax - rMin); s.push([Math.cos(a) * r, Math.sin(a) * r]); }
@@ -1508,7 +1517,7 @@ function buildCity() {
   // shared props: trees, helipads, awnings, signs
   { const trees = glob.tree || [], can = IM(env, BROAD.canopy, envMat({ color: 0xffffff, flatShading: true }), trees.length), tr = IM(env, BROAD.trunk, envMat({ color: 0x5a4130 }), trees.length), greens = [0x3f6b2a, 0x4f7d31, 0x5d8a35, 0x37602a].map(C);
     trees.forEach(([x, y, z, ry, H], k) => { Q4.setFromAxisAngle(UPY, ry); M4.compose(V(x, y - 0.1, z), Q4, V(H, H, H)); can.setMatrixAt(k, M4); tr.setMatrixAt(k, M4); can.setColorAt(k, greens[k % 4]);
-      env.col.spheres.push({ x, y: y + 0.6 * H, z, r: 0.33 * H }); env.col.cyls.push({ x, z, y0: y, y1: y + 0.5 * H, r: 0.05 * H }); }); }
+      env.col.spheres.push({ x, y: y + 0.6 * H, z, r: 0.33 * H, soft: 1 }); env.col.cyls.push({ x, z, y0: y, y1: y + 0.5 * H, r: 0.05 * H }); }); }
   { const heli = glob.heli || [], t = canvasTex(256, 256, (c, w, h) => { c.fillStyle = '#3c3f43'; c.fillRect(0, 0, w, h); c.strokeStyle = '#f0c419'; c.lineWidth = 10; c.beginPath(); c.arc(128, 128, 104, 0, TAU); c.stroke();
       c.strokeStyle = '#f4f4f4'; c.lineWidth = 6; c.strokeRect(10, 10, 236, 236); c.fillStyle = '#f4f4f4'; c.font = 'bold 130px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('H', 128, 136); }).tex;
     const im = IM(env, new THREE.PlaneGeometry(1, 1).rotateX(-PI / 2), envMat({ map: t, roughness: 0.8, ...DECAL }), heli.length, false); heli.forEach(([x, y, z, ry, s], k) => im.setMatrixAt(k, M4.compose(V(x, y, z), Q4.identity(), V(s, 1, s)))); }
@@ -1609,17 +1618,80 @@ const _qd = new THREE.Quaternion(), _qe = new THREE.Quaternion(), _qt = new THRE
 const K = {};
 let CHASE_K = 1, flying = false, camMode = 'chase', studioCam = null, emptyWarned = false;
 
+/* ================================================================ REALISM: damage, wind, sensor noise, latency
+   DAMAGE  Each prop and the frame carry a 0–1 damage value. A hit is scored by its speed and by what was hit (leaves are soft,
+           trunks, rocks and walls are hard). The props facing the hit take most of it, and a spinning prop that keeps rubbing
+           something chews itself up. A chipped prop makes less thrust and goes out of balance, so it shakes the craft and the
+           gyro; a broken prop makes no thrust at all; a bent frame tilts the motors so the craft keeps drifting. Like a real flight
+           controller, ours is never told about any of it: it just fights harder, and with a prop missing it cannot win.
+   WIND    A mean wind that is weaker near the ground (log wind profile), plus turbulence from three filtered-noise processes
+           (a light stand-in for the Dryden model flight simulators use) and the odd 1−cos gust. Drag acts on the airspeed.
+   SENSORS The controller no longer reads the true state. It gets a gyro (bias + noise + motor vibration, then a low-pass filter
+           like Betaflight's) and an accelerometer, and estimates its attitude with a Mahony complementary filter, so the horizon
+           drifts a little after hard manoeuvres, as in real angle mode.
+   LATENCY Stick commands reach the controller ~12 ms late (radio link), the motors take ~35 ms to spool, and the FPV picture
+           is ~28 ms behind the craft (a digital video link). Press N to compare with an ideal, noise-free, instant drone. */
+const DMG = { prop: [0, 0, 0, 0], frame: 0, bend: V(), shown: 0 };
+const PROP_NAME = ['FR', 'BR', 'FL', 'BL'];   // motor index → position
+const REAL = { on: true, rc: 0.012, video: 0.028 };
+const WIND = { level: 1, LV: [{ n: 'CALM', mean: 0, sig: 0, gust: 0 }, { n: 'LIGHT', mean: 3, sig: 0.6, gust: 1.5 }, { n: 'BREEZY', mean: 6, sig: 1.3, gust: 3.5 }, { n: 'GUSTY', mean: 8, sig: 2.6, gust: 6 }],
+  dir: 0.6, t: V(), W: V(), gT: 3, gD: 1.6, gP: 9, gA: 0 };
+const EST = { q: new THREE.Quaternion(), g: V(), bias: V(), ib: V(), aW: V(), vPrev: V() };
+const RCBUF = []; const _rc = { t: 0, r: 0, p: 0, y: 0 }, _hv = V(), _va = V(), _fb = V(), _ue = V(), _qi = new THREE.Quaternion();
+const gauss = () => { let u = 0; while (!u) u = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * Math.random()); };
+const propEff = i => DMG.prop[i] >= 1 ? 0 : 1 - 0.75 * Math.pow(DMG.prop[i], 1.5);   // a chipped blade loses lift
+const vibration = () => MP.reduce((a, m, i) => a + DMG.prop[i] * (DMG.prop[i] < 1 ? 1 : 0) * (S.om[i] / WMAX) ** 2, 0) + 0.6 * DMG.frame * (S.thr ** 2);
+// share of a hit each prop takes: the obstacle lies along −n, so the props on that side take it
+function propShare(nx, ny, nz) { return MP.map(m => { _hv.set(m.x, 0, m.z).applyQuaternion(S.q); const l = _hv.length() || 1; return clamp(0.35 - (_hv.x * nx + _hv.y * ny + _hv.z * nz) / l, 0, 1); }); }
+function dmgNote(i, before) { const d = DMG.prop[i]; if (before < 1 && d >= 1) showMsg(PROP_NAME[i] + ' prop broken — a quad cannot fly on three', 3);
+  else if (Math.floor(d * 4) > Math.floor(before * 4)) showMsg(PROP_NAME[i] + ' prop strike · ' + Math.round(d * 100) + '% damaged', 2); }
+function hit(sp, nx, ny, nz, hard) { if (S.crashed || sp < 0.8) return;
+  const e = sp * hard, sh = propShare(nx, ny, nz), f0 = DMG.frame;
+  DMG.frame = Math.min(1, DMG.frame + Math.max(0, e - 2) ** 2 / 90);   // into a wall: 5 m/s ≈ 10 %, 8 m/s ≈ 40 %, 11.5 m/s breaks it
+  if (DMG.frame > f0 + 0.02) { _hv.set(gauss(), 0, gauss()).normalize(); DMG.bend.addScaledVector(_hv, DMG.frame - f0); if (f0 < 1 && DMG.frame < 1) showMsg('Frame hit · ' + Math.round(DMG.frame * 100) + '% damaged', 2); }
+  sh.forEach((k, i) => { const b = DMG.prop[i]; DMG.prop[i] = Math.min(1, b + k * Math.max(0, e - 0.8) / 6 * (S.om[i] / WMAX + 0.3)); dmgNote(i, b); });   // spinning props shatter, stopped ones only bend
+  if (DMG.frame >= 1) crash('Frame broken'); }
+function rub(nx, ny, nz, hard) { if (S.crashed) return; const sh = propShare(nx, ny, nz);   // blades touching something while they spin
+  sh.forEach((k, i) => { const w = S.om[i] / WMAX; if (w < 0.15 || k < 0.5) return; const b = DMG.prop[i]; DMG.prop[i] = Math.min(1, b + S.dt * k * w * hard * 1.6); dmgNote(i, b); }); }
+function windStep(dt) { const L = WIND.LV[WIND.level], z0 = ENV.name === 'city' ? 1.0 : 0.05, h = Math.max(0.2, S.p.y - groundAt(S.p.x, S.p.z));
+  const prof = clamp(Math.log(Math.max(h, z0 * 1.2) / z0) / Math.log(10 / z0), 0.1, 1.3);   // slower near the ground; 1 at 10 m
+  [['x', 1.6, 1], ['z', 1.6, 1], ['y', 0.7, 0.45]].forEach(([k, tau, sc]) => (WIND.t[k] += -WIND.t[k] / tau * dt + L.sig * sc * Math.sqrt(2 * dt / tau) * gauss()));
+  WIND.gT -= dt; if (WIND.gT <= 0) { WIND.gT = 5 + 9 * Math.random(); WIND.gP = 0; WIND.gD = 1 + 1.5 * Math.random(); WIND.gA = L.gust * (0.5 + 0.5 * Math.random()); }
+  WIND.gP += dt; const gust = WIND.gP < WIND.gD ? WIND.gA * 0.5 * (1 - Math.cos(TAU * WIND.gP / WIND.gD)) : 0;
+  WIND.dir += 0.03 * Math.sqrt(dt) * gauss(); const sp = (L.mean + gust) * prof, tp = Math.sqrt(prof);
+  WIND.W.set(Math.cos(WIND.dir) * sp + WIND.t.x * tp, WIND.t.y * tp, Math.sin(WIND.dir) * sp + WIND.t.z * tp); }
+// what the flight controller can sense: gyro + accelerometer → attitude estimate (Mahony filter)
+function sensorStep(dt) {
+  if (!REAL.on) { EST.q.copy(S.q); EST.g.copy(S.w); return; }
+  const vib = vibration(), base = 0.02 + 0.05 * S.thr ** 2;
+  const gs = base + 3.2 * vib, as = 0.25 + 30 * vib, a = 1 - Math.exp(-TAU * 90 * dt);   // gyro / accel noise (rad/s, m/s²), 90 Hz gyro low-pass
+  EST.g.x += (S.w.x + EST.bias.x + gs * gauss() - EST.g.x) * a; EST.g.y += (S.w.y + EST.bias.y + gs * gauss() - EST.g.y) * a; EST.g.z += (S.w.z + EST.bias.z + gs * gauss() - EST.g.z) * a;
+  // accelerometer: specific force (everything but gravity) in body axes
+  _fb.set(EST.aW.x, EST.aW.y + G, EST.aW.z).applyQuaternion(_qi.copy(S.q).invert()); _fb.x += as * gauss(); _fb.y += as * gauss(); _fb.z += as * gauss();
+  const fl = _fb.length(); let cx = 0, cy = 0, cz = 0;
+  if (fl > 0.8 * G && fl < 1.2 * G) {   // trust it only when it reads close to 1 g
+    _fb.multiplyScalar(1 / fl); _ue.set(0, 1, 0).applyQuaternion(_qi.copy(EST.q).invert());   // estimated "up" in body axes
+    cx = _fb.y * _ue.z - _fb.z * _ue.y; cy = _fb.z * _ue.x - _fb.x * _ue.z; cz = _fb.x * _ue.y - _fb.y * _ue.x;   // error = measured × estimated
+    EST.ib.x += 0.02 * cx * dt; EST.ib.y += 0.02 * cy * dt; EST.ib.z += 0.02 * cz * dt; }
+  const KP = 0.25, wx = EST.g.x + KP * cx + EST.ib.x, wy = EST.g.y + KP * cy + EST.ib.y, wz = EST.g.z + KP * cz + EST.ib.z;   // Betaflight-like gain: lean on the gyro
+  _qw.copy(EST.q).multiply(_qt.set(wx, wy, wz, 0));
+  EST.q.set(EST.q.x + 0.5 * dt * _qw.x, EST.q.y + 0.5 * dt * _qw.y, EST.q.z + 0.5 * dt * _qw.z, EST.q.w + 0.5 * dt * _qw.w).normalize(); }
+function resetRealism() { DMG.prop.fill(0); DMG.frame = 0; DMG.bend.set(0, 0, 0); spin.forEach(s => (s.g.visible = true));
+  EST.q.copy(S.q); EST.g.set(0, 0, 0); EST.ib.set(0, 0, 0); EST.aW.set(0, 0, 0); EST.bias.set(gauss(), gauss(), gauss()).multiplyScalar(0.002);   // what is left after the gyro calibrates at arming
+  RCBUF.length = 0; WIND.t.set(0, 0, 0); WIND.dir = Math.random() * TAU; WIND.gT = 3; WIND.gP = 9; }
+
 function crash(why) { if (S.crashed) return; S.crashed = true; S.w.x += (Math.random() - .5) * 14; S.w.y += (Math.random() - .5) * 6; S.w.z += (Math.random() - .5) * 14; showMsg(why + ' — press R to reset', 0); }
-function push(nx, ny, nz, pen) { S.p.x += nx * pen; S.p.y += ny * pen; S.p.z += nz * pen; const vn = S.v.x * nx + S.v.y * ny + S.v.z * nz;
-  if (vn < 0) { if (-vn > 4) crash('Crashed'); S.v.x -= 1.3 * vn * nx; S.v.y -= 1.3 * vn * ny; S.v.z -= 1.3 * vn * nz; } }
+function push(nx, ny, nz, pen, hard = 1) { S.p.x += nx * pen; S.p.y += ny * pen; S.p.z += nz * pen; const vn = S.v.x * nx + S.v.y * ny + S.v.z * nz;
+  if (vn < 0) { hit(-vn, nx, ny, nz, hard); const k = hard < 0.5 ? 1.05 : 1.3; S.v.x -= k * vn * nx; S.v.y -= k * vn * ny; S.v.z -= k * vn * nz; if (hard < 0.5) S.v.multiplyScalar(0.92); }   // leaves soak it up
+  rub(nx, ny, nz, hard); }
 
 /* obstacles: pine cones, spheres (rocks, tree canopies), cylinders (trunks), boxes (buildings, roof units, cars). You can land on top of a box; from the side it is a wall. */
 function collide(prevBottom) { const c = ENV.col, p = S.p;
   for (const t of c.cones) { const dx = p.x - t.x, dz = p.z - t.z, R = 0.36 * t.H; if (Math.abs(dx) > R + 1 || Math.abs(dz) > R + 1) continue;
     const yy = p.y - t.y; if (yy < 0 || yy > t.H) continue; const f = yy / t.H, rr = f < 0.16 ? 0.045 * t.H : 0.34 * t.H * (1 - (f - 0.16) / 0.84) + 0.02 * t.H, d = Math.hypot(dx, dz) || 1e-4;
-    if (d < rr + 0.12) push(dx / d, 0, dz / d, rr + 0.12 - d); }
+    if (d < rr + 0.12) push(dx / d, 0, dz / d, rr + 0.12 - d, f < 0.16 ? 1 : 0.45); }
   for (const r of c.spheres) { const dx = p.x - r.x, dy = p.y - r.y, dz = p.z - r.z; if (Math.abs(dx) > r.r + 1 || Math.abs(dz) > r.r + 1) continue;
-    const d = Math.hypot(dx, dy, dz) || 1e-4; if (d < r.r + 0.12) push(dx / d, dy / d, dz / d, r.r + 0.12 - d); }
+    const d = Math.hypot(dx, dy, dz) || 1e-4; if (d < r.r + 0.12) push(dx / d, dy / d, dz / d, r.r + 0.12 - d, r.soft ? 0.4 : 1); }
   for (const k of c.cyls) { const dx = p.x - k.x, dz = p.z - k.z; if (Math.abs(dx) > k.r + 0.5 || Math.abs(dz) > k.r + 0.5 || p.y < k.y0 || p.y > k.y1) continue;
     const d = Math.hypot(dx, dz) || 1e-4; if (d < k.r + 0.12) push(dx / d, 0, dz / d, k.r + 0.12 - d); }
   const bottom = p.y - FOOT, m = 0.15;
@@ -1627,7 +1699,7 @@ function collide(prevBottom) { const c = ENV.col, p = S.p;
     if (p.x < q.x0 - m || p.x > q.x1 + m || p.z < q.z0 - m || p.z > q.z1 + m) continue;
     if (bottom >= q.y1 - 0.02 || p.y < q.y0 - 0.25 || prevBottom >= q.y1 - 0.05) continue;   // above it (landing) or below it
     const pen = [p.x - (q.x0 - m), q.x1 + m - p.x, p.z - (q.z0 - m), q.z1 + m - p.z]; let k = 0; for (let i = 1; i < 4; i++) if (pen[i] < pen[k]) k = i;
-    push(k === 0 ? -1 : k === 1 ? 1 : 0, 0, k === 2 ? -1 : k === 3 ? 1 : 0, pen[k]); } }
+    push(k === 0 ? -1 : k === 1 ? 1 : 0, 0, k === 2 ? -1 : k === 3 ? 1 : 0, pen[k], q.y1 < 2 ? 0.8 : 1); } }
 
 function step(dt) {
   // sticks: keys ease in and out like a spring-loaded gimbal
@@ -1639,35 +1711,45 @@ function step(dt) {
   if (PAD.l.active) S.thr += (PAD.l.thr - S.thr) * (1 - Math.exp(-dt / 0.05));
   if (K.KeyW) S.thr = Math.min(1, S.thr + 0.5 * dt);
   if (K.KeyS) S.thr = Math.max(0, S.thr - 0.7 * dt);
+  S.dt = dt;
+  // radio link latency: the controller acts on stick positions from ~12 ms ago
+  RCBUF.push([S.thr, S.st.r, S.st.p, S.st.y]); const lag = REAL.on ? Math.round(REAL.rc / dt) : 0; while (RCBUF.length > lag + 1) RCBUF.shift();
+  [_rc.t, _rc.r, _rc.p, _rc.y] = RCBUF[0];
+  windStep(dt); sensorStep(dt);
 
-  // attitude loop → wanted body rates → torques
-  _e.setFromQuaternion(S.q, 'YXZ'); const yaw = _e.y;
-  _qd.setFromEuler(_e.set(-S.st.p * MAXTILT, yaw, -S.st.r * MAXTILT, 'YXZ'));
-  _qe.copy(S.q).invert().multiply(_qd); if (_qe.w < 0) _qe.set(-_qe.x, -_qe.y, -_qe.z, -_qe.w);
+  // attitude loop → wanted body rates → torques (from the estimated attitude and the filtered gyro, not the truth)
+  _e.setFromQuaternion(EST.q, 'YXZ'); const yaw = _e.y;
+  _qd.setFromEuler(_e.set(-_rc.p * MAXTILT, yaw, -_rc.r * MAXTILT, 'YXZ'));
+  _qe.copy(EST.q).invert().multiply(_qd); if (_qe.w < 0) _qe.set(-_qe.x, -_qe.y, -_qe.z, -_qe.w);
   const sn = Math.hypot(_qe.x, _qe.y, _qe.z), kk = sn > 1e-7 ? 2 * Math.atan2(sn, _qe.w) / sn : 2;
-  const wdx = clamp(7 * _qe.x * kk, -12, 12), wdz = clamp(7 * _qe.z * kk, -12, 12), wdy = S.st.y * 3.5;
-  const tx = IX * 28 * (wdx - S.w.x), ty = IY * 14 * (wdy - S.w.y), tz = IZ * 28 * (wdz - S.w.z);
+  const wdx = clamp(7 * _qe.x * kk, -12, 12), wdz = clamp(7 * _qe.z * kk, -12, 12), wdy = _rc.y * 3.5;
+  const tx = IX * 28 * (wdx - EST.g.x), ty = IY * 14 * (wdy - EST.g.y), tz = IZ * 28 * (wdz - EST.g.z);
 
   // mixer + motors
-  const Tc = 4 * FMAX * S.thr * S.thr, Fi = KT * W_IDLE * W_IDLE, kM = 1 - Math.exp(-dt / 0.035);
+  const Tc = 4 * FMAX * _rc.t * _rc.t, Fi = KT * W_IDLE * W_IDLE, kM = 1 - Math.exp(-dt / 0.035);
   const vf = S.soc > 0 ? (S.volt / 25.2) ** 2 : 0.15;
   let Ft = 0, ax = 0, ay = 0, az = 0, amps = 0.8;
   for (let i = 0; i < 4; i++) { const m = MP[i];
     const F = clamp(Tc / 4 - m.z * tx / SZ2 + m.x * tz / SX2 - m.s * ty / (4 * KAPPA), Fi, FMAX);
     const cmd = S.crashed ? 0 : Math.sqrt(F / KT);
     S.om[i] += (cmd - S.om[i]) * kM;
-    const f = KT * S.om[i] * S.om[i] * vf; Ft += f; ax += -m.z * f; az += m.x * f; ay += -m.s * KAPPA * f;
+    const f = KT * S.om[i] * S.om[i] * vf * propEff(i); Ft += f; ax += -m.z * f; az += m.x * f; ay += -m.s * KAPPA * f;
+    if (DMG.prop[i] > 0 && DMG.prop[i] < 1) { const sh = 0.04 * DMG.prop[i] * f; ax += sh * gauss(); az += sh * gauss(); }   // an unbalanced prop shakes the frame
     amps += IK * Math.pow(S.om[i] / WMAX, 2.5); }
+  if (DMG.frame > 0) { ax += 0.05 * DMG.bend.x * Ft; az += 0.05 * DMG.bend.z * Ft; ay += 0.012 * (DMG.bend.x - DMG.bend.z) * Ft; }   // bent arms: motors no longer point straight up
   S.Ft = Ft; S.amps = amps;
   S.soc = Math.max(0, S.soc - amps * dt / (CAP * 3600));
   S.volt = 6 * (3.45 + 0.75 * Math.pow(S.soc, 0.8)) - amps * 0.012;
 
   // translation: thrust along body up, gravity, air drag
   _u.set(0, 1, 0).applyQuaternion(S.q);
-  const sp = S.v.length(), dk = (CD1 + CD2 * sp) / MASS;
-  S.v.x += (_u.x * Ft / MASS - dk * S.v.x) * dt;
-  S.v.y += (_u.y * Ft / MASS - G - dk * S.v.y) * dt;
-  S.v.z += (_u.z * Ft / MASS - dk * S.v.z) * dt;
+  _va.copy(S.v).sub(WIND.W);   // drag acts on the airspeed, so wind pushes the craft
+  const sp = S.v.length(), asp = _va.length(), dk = (CD1 + CD2 * asp) / MASS;
+  EST.vPrev.copy(S.v);
+  S.v.x += (_u.x * Ft / MASS - dk * _va.x) * dt;
+  S.v.y += (_u.y * Ft / MASS - G - dk * _va.y) * dt;
+  S.v.z += (_u.z * Ft / MASS - dk * _va.z) * dt;
+  EST.aW.copy(S.v).sub(EST.vPrev).multiplyScalar(1 / dt);   // what the accelerometer will feel next step
   const prevBottom = S.p.y - FOOT;
   S.p.addScaledVector(S.v, dt);
 
@@ -1684,7 +1766,11 @@ function step(dt) {
   // ground (terrain, kerbs, roofs)
   const g = groundAt(S.p.x, S.p.z) + FOOT;
   if (S.p.y < g) { const vin = -S.v.y, hs = Math.hypot(S.v.x, S.v.z);
-    if (!S.crashed && (vin > 6.5 || hs > 11 || (_u.y < 0.3 && sp > 2))) crash(vin > 6.5 ? 'Hard landing' : 'Crashed');
+    if (!S.crashed) {
+      if (vin > 3) { const f0 = DMG.frame; DMG.frame = Math.min(1, f0 + (vin - 3) ** 2 / 70); if (DMG.frame >= 1) crash('Hard landing — frame broken'); else if (DMG.frame > f0 + 0.03) showMsg('Hard landing · frame ' + Math.round(DMG.frame * 100) + '% damaged', 2); }
+      if (hs > 2.5 && _u.y < 0.9) hit(hs, -S.v.x / hs, 0, -S.v.z / hs, 0.7);   // skidding along the ground on its side
+      if (_u.y < 0.85) rub(0, 1, 0, 1);                                         // tilted over: the low props dig into the ground
+      if (_u.y < 0.05) crash('Flipped over'); }
     S.p.y = g; if (S.v.y < 0) S.v.y = 0;
     const fr = Math.exp(-dt * (S.crashed ? 3 : 6)); S.v.x *= fr; S.v.z *= fr;
     if (S.crashed) S.w.multiplyScalar(Math.exp(-dt * 4));
@@ -1693,15 +1779,21 @@ function step(dt) {
   S.p.x = clamp(S.p.x, -ENV.half + 20, ENV.half - 20); S.p.z = clamp(S.p.z, -ENV.half + 20, ENV.half - 20);
 }
 
-function resetFlight() { const g = groundAt(0, 0); S.p.set(0, g + FOOT, 0); S.v.set(0, 0, 0); S.q.identity(); S.w.set(0, 0, 0); S.thr = 0; S.om.fill(0); S.soc = 1; S.volt = 25.2; S.crashed = false; S.st = { r: 0, p: 0, y: 0 };
+function resetFlight() { const g = groundAt(0, 0); S.p.set(0, g + FOOT, 0); S.v.set(0, 0, 0); S.q.identity(); S.w.set(0, 0, 0); S.thr = 0; S.om.fill(0); S.soc = 1; S.volt = 25.2; S.crashed = false; S.st = { r: 0, p: 0, y: 0 }; resetRealism();
   wAge.fill(0); wLife.fill(0); emptyWarned = false; camPos.set(0, g + FOOT + 0.55, 1.7); camLook.copy(S.p);
   showMsg('Hold W to spool up · hover is about ' + Math.round(HOVER * 100) + '% throttle', 4); }
 
 // ---------------------------------------------------------------- cameras
 const fpvWorld = V(), camPos = V(), camLook = V(), _v2 = new THREE.Vector2();
 function setCamMode(m) { camMode = m; camera.fov = m === 'fpv' ? 90 : 62; if (flying) camera.near = m === 'fpv' ? 0.03 : 0.1; camera.updateProjectionMatrix(); $('camTxt').textContent = m === 'fpv' ? 'FPV' : 'CHASE'; }
+const VHIST = []; let vClock = 0;
 function updateCam(dt) {
-  if (camMode === 'fpv') { fpvMount.getWorldPosition(camera.position); fpvMount.getWorldQuaternion(camera.quaternion); return; }
+  vClock += dt; VHIST.push({ t: vClock, p: S.p.clone(), q: S.q.clone() }); while (VHIST.length > 2 && VHIST[1].t <= vClock - 0.25) VHIST.shift();
+  if (camMode === 'fpv') { let h = null;   // the goggles show where the craft was ~28 ms ago (digital video link)
+    if (REAL.on) for (let i = VHIST.length - 1; i >= 0; i--) if (VHIST[i].t <= vClock - REAL.video) { h = VHIST[i]; break; }
+    if (h) { craft.position.copy(h.p); craft.quaternion.copy(h.q); craft.updateMatrixWorld(true); }
+    fpvMount.getWorldPosition(camera.position); fpvMount.getWorldQuaternion(camera.quaternion);
+    if (h) { craft.position.copy(S.p); craft.quaternion.copy(S.q); craft.updateMatrixWorld(true); } return; }
   _e.setFromQuaternion(S.q, 'YXZ'); const fx = -Math.sin(_e.y), fz = -Math.cos(_e.y);
   const cd = 0.64 * CHASE_K, ch = 0.21 * CHASE_K;
   camPos.lerp(fpvWorld.set(S.p.x - fx * cd, S.p.y + ch, S.p.z - fz * cd), 1 - Math.exp(-dt * 6));
@@ -1724,7 +1816,21 @@ function updateHUD() {
   $('thrBar').style.width = (S.thr * 100).toFixed(1) + '%';
   const b = $('batBar'); b.style.width = (S.soc * 100).toFixed(1) + '%'; b.style.background = S.soc > 0.3 ? '#3ccf6e' : S.soc > 0.12 ? '#f0a43a' : '#e5503f';
   $('batTxt').textContent = Math.round(S.soc * 100) + '% · ' + Math.max(0, S.volt).toFixed(1) + ' V';
-  BAR_ORDER.forEach((m, k) => (motorBars[k].style.height = (100 * S.om[m] / WMAX).toFixed(1) + '%'));
+  BAR_ORDER.forEach((m, k) => { const d = DMG.prop[m]; motorBars[k].style.height = (d >= 1 ? 100 : 100 * S.om[m] / WMAX).toFixed(1) + '%';
+    motorBars[k].style.background = d >= 1 ? 'repeating-linear-gradient(45deg,#e5503f 0 3px,#7a2219 3px 6px)' : d > 0.5 ? '#f0a43a' : d > 0.08 ? '#e9d15a' : '#7fd1ff'; });
+  // damage: overall %, and whether it can still fly
+  const pm = DMG.prop.reduce((a, b) => a + b, 0) / 4, total = Math.min(1, 0.45 * DMG.frame + 0.55 * pm + 0.25 * Math.max(...DMG.prop)), vib = vibration();
+  const minF = Math.min(...DMG.prop.map((d, i) => propEff(i))) * FMAX, share = MASS * G / 4;
+  const st = S.crashed ? ['DESTROYED', '#e5503f'] : DMG.prop.some(d => d >= 1) ? ["CAN'T FLY", '#e5503f'] : minF < 1.2 * share ? ["CAN'T HOVER", '#e5503f']
+    : (DMG.frame > 0.5 || Math.max(...DMG.prop) > 0.6) ? ['UNSTABLE', '#f0a43a'] : total > 0.04 ? ['FLYABLE', '#e9d15a'] : ['OK', '#3ccf6e'];
+  $('dmg').textContent = Math.round(total * 100) + '%'; $('dmg').style.color = st[1]; $('dmgTxt').textContent = (innerWidth <= 700 ? '' : 'DAMAGE · ') + st[0];
+  $('dmgBar').style.width = (total * 100).toFixed(1) + '%'; $('dmgBar').style.background = st[1];
+  // wind: speed at the craft, arrow drawn relative to where the camera looks
+  camera.getWorldDirection(_hv); const fl = Math.hypot(_hv.x, _hv.z) || 1, fx = _hv.x / fl, fz = _hv.z / fl, W = WIND.W;
+  $('windArr').setAttribute('transform', `rotate(${(Math.atan2(W.x * -fz + W.z * fx, W.x * fx + W.z * fz) * 180 / PI).toFixed(1)})`);
+  $('wndTxt').textContent = Math.hypot(W.x, W.z).toFixed(1); $('wndLbl').textContent = WIND.LV[WIND.level].n + ' · V';
+  $('realTxt').textContent = REAL.on ? 'REAL' : 'IDEAL';
+  if (ENV.grassU) { const ws = Math.hypot(W.x, W.z); ENV.grassU.uWindDir.value.set(W.x, W.z).normalize(); if (ws < 0.05) ENV.grassU.uWindDir.value.set(1, 0); ENV.grassU.uWindStr.value = 0.12 + 0.11 * ws; }   // the grass leans with the real wind
   if (S.soc <= 0 && !emptyWarned) { emptyWarned = true; showMsg('Battery flat — land and press R for a fresh pack', 0); }
 }
 
@@ -1984,6 +2090,8 @@ addEventListener('keydown', e => { if (!flying) return; if (FLY_KEYS.includes(e.
   if (e.repeat) return;
   if (e.code === 'KeyC') setCamMode(camMode === 'chase' ? 'fpv' : 'chase');
   if (e.code === 'KeyR') resetFlight();
+  if (e.code === 'KeyV') { WIND.level = (WIND.level + 1) % WIND.LV.length; const L = WIND.LV[WIND.level]; showMsg('Wind: ' + L.n.toLowerCase() + (L.mean ? ' · about ' + L.mean + ' m/s at 10 m, gusting to ' + (L.mean + L.gust) : ''), 2.5); }
+  if (e.code === 'KeyN') { REAL.on = !REAL.on; EST.q.copy(S.q); EST.g.copy(S.w); RCBUF.length = 0; showMsg(REAL.on ? 'Real: sensor noise, filtered gyro, radio + video latency' : 'Ideal: perfect sensors, zero latency', 2.5); }
   if (e.code === 'KeyE') { const o = ['grass', 'city']; setEnv(o[(o.indexOf(ENV.name) + 1) % 2]); }
   if (e.code === 'Escape') setFly(false); });
 addEventListener('keyup', e => { K[e.code] = false; });
@@ -3126,7 +3234,7 @@ renderer.setAnimationLoop(() => {
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 window.__ready = true;
 window.__exp = () => ({ expP, expE, n: EXP.length });
-window.__fly = { S, K, setFly, setCamMode, groundAt, step, HOVER, setEnv, env: () => ENV, renderer };
+window.__fly = { S, K, setFly, setCamMode, groundAt, step, HOVER, setEnv, env: () => ENV, renderer, DMG, WIND, REAL, EST, resetFlight };
 
 </script>
 <script>
