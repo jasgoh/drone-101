@@ -18,6 +18,9 @@
   --display:Archivo,"Arial Black",system-ui,sans-serif;
   --body:Barlow,system-ui,sans-serif;
   --mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+  /* tactile buttons: the same settings as the site's globals.css (copied from the site when this page loads inside it) */
+  --btn-shadow:#000000; --btn-border:3px; --btn-border-sm:2.5px; --btn-off:4px; --btn-lift:2px; --btn-raise:3px; --btn-focus:#2F6FE0;
+  --btn-move:translate .12s cubic-bezier(.3,1.6,.5,1),box-shadow .12s ease,background-color .15s;
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 1rem/1.45 var(--body);-webkit-font-smoothing:antialiased}
@@ -34,7 +37,7 @@ h3{margin:0;font:900 1rem/1 var(--display);font-stretch:110%;text-transform:uppe
 
 /* inputs */
 .presets{display:flex;gap:6px;flex-wrap:wrap;margin:0 16px 14px}
-.chipbtn{border:2px solid var(--line);background:var(--card);padding:5px 9px;font:700 .72rem var(--mono);cursor:pointer;box-shadow:3px 3px 0 var(--ridge)}
+.chipbtn{border:var(--btn-border-sm) solid var(--line);background:var(--card);padding:5px 9px;font:700 .72rem var(--mono);cursor:pointer}
 .chipbtn.on{background:var(--accent);color:var(--accent-fg)}
 .fs{border-top:3px solid var(--line);padding:12px 16px 14px}
 .grp{display:flex;align-items:center;gap:8px;margin-bottom:10px}
@@ -77,7 +80,15 @@ label{display:flex;flex-direction:column;gap:3px;font:600 .78rem var(--body);col
 .ck p{margin:2px 0 0;color:var(--ink);opacity:.85}
 
 .foot{padding:0 16px 16px;display:flex;gap:10px;flex-wrap:wrap}
-.tac{border:3px solid var(--line);background:var(--card);padding:8px 14px;font:800 .8rem var(--display);text-transform:uppercase;box-shadow:4px 4px 0 var(--ridge);cursor:pointer}
+.tac{border:var(--btn-border) solid var(--line);background:var(--card);padding:8px 14px;font:800 .8rem var(--display);text-transform:uppercase;cursor:pointer}
+/* tactile buttons (presets and the buttons under the checks): rest, hover rises, selected stays raised, pressed sinks in */
+.tac,.chipbtn{box-shadow:var(--btn-off) var(--btn-off) 0 var(--btn-shadow);translate:0 0;transition:var(--btn-move);touch-action:manipulation}
+:is(.tac,.chipbtn):hover:where(:not(.on):not(:disabled)){translate:calc(var(--btn-lift) * -1) calc(var(--btn-lift) * -1);box-shadow:calc(var(--btn-off) + var(--btn-lift)) calc(var(--btn-off) + var(--btn-lift)) 0 var(--btn-shadow)}
+.chipbtn.on{translate:calc(var(--btn-raise) * -1) calc(var(--btn-raise) * -1);box-shadow:calc(var(--btn-off) + var(--btn-raise)) calc(var(--btn-off) + var(--btn-raise)) 0 var(--btn-shadow)}
+:is(.tac,.chipbtn):active:not(:disabled){translate:var(--btn-off) var(--btn-off);box-shadow:0 0 0 var(--btn-shadow);transition-duration:.05s}
+:is(.tac,.chipbtn):disabled{cursor:default}
+:is(.tac,.chipbtn):focus-visible{outline:3px solid var(--btn-focus);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){.tac,.chipbtn{translate:0 0!important}}
 .tac.y{background:var(--accent);color:var(--accent-fg)}
 .note{font:500 .75rem var(--body);color:var(--mute);padding:0 16px 16px}
 .sharebox{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 16px 14px}
@@ -170,6 +181,9 @@ label{display:flex;flex-direction:column;gap:3px;font:600 .78rem var(--body);col
 </main>
 
 <script>
+// use the site's button settings (--btn-* in globals.css) when shown inside the site
+try { const cs = getComputedStyle(parent.document.documentElement);
+  ["--btn-shadow","--btn-border","--btn-border-sm","--btn-off","--btn-lift","--btn-raise","--btn-focus","--btn-move"].forEach(n => { const v = cs.getPropertyValue(n).trim(); if (v) document.documentElement.style.setProperty(n, v); }); } catch (e) {}
 const PRESETS = {
   "5-inch freestyle 6S": {dry:420,rot:4,elev:30,temp:28,cells:6,cap:1300,crate:100,bw:210,kv:1950,rm:0.045,io:1.6,esc:45,dia:5.1,pitch:4.3,bl:3},
   "7-inch long range":   {dry:520,rot:4,elev:500,temp:25,cells:6,cap:4000,crate:35,bw:620,kv:900,rm:0.041,io:2,esc:70,dia:7,pitch:3.5,bl:3},
