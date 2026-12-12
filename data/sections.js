@@ -22,5 +22,9 @@ export const FALLBACK = [
   { slug: "pid-tuning", tab: "PID tuning", title: "PID tuning", subtitle: "Make it fly smooth", position: 6, highlight: 3,
     body: "P pulls the drone to your command, I holds it against drift, D damps the overshoot. Raise P until you see a fast wobble, back off a little, then raise D until it clears. Change one value at a time.",
     label: "Starting values: roll",
-    items: [{text:"P: responsiveness",tag:"45"},{text:"I: drift hold",tag:"80"},{text:"D: damping",tag:"38"},{text:"Slow bounce after a flip",tag:"Raise D"},{text:"Hot motors",tag:"Lower D"}] }
+    items: [{text:"P: responsiveness",tag:"45"},{text:"I: drift hold",tag:"80"},{text:"D: damping",tag:"38"},{text:"Slow bounce after a flip",tag:"Raise D"},{text:"Hot motors",tag:"Lower D"}] },
+  { slug: "calculator", tab: "Calculator", title: "Drone calculator", subtitle: "Spec your drone before you buy", position: 7, highlight: 3,
+    body: "Enter your frame, battery, motors and props to see thrust-to-weight, hover throttle, flight time, current draw and motor heat, with plain checks on what to change.",
+    label: "What it works out",
+    items: [{text:"Thrust-to-weight ratio",tag:"3 : 1+"},{text:"Hover throttle",tag:"< 55 %"},{text:"Flight time",tag:"min"},{text:"Current per motor vs ESC",tag:"A"},{text:"Battery load vs C rating",tag:"C"}] }
 ];
