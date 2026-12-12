@@ -284,6 +284,8 @@ const VIEWERS = {
   "drone-basics": { src: "/drone-basics.html", title: "Drone basics lesson", patches: [...CALLOUT_PATCHES, ...BASICS_ZOOM, ...BASICS_PATCHES] },
   "build-it": { src: "/build.html", title: "Build it lesson", patches: [...LESSON_PATCHES, ...BUILD_PATCHES] },
   "pid-tuning": { src: "/pid-tuning.html", title: "PID tuning lesson", patches: [...CALLOUT_PATCHES, ...PID_PATCHES] },
+  // Calculator: a plain page (public/calculator.html), shown as it is, with no lesson patches.
+  calculator: { src: "/calculator.html", title: "Drone calculator", plain: true },
 };
 
 // Lesson text and buttons grow with the screen (and shrink a little on short laptop screens). At UI_REF_W x UI_REF_H (the viewer size on a 1440 x 900 window)
@@ -387,7 +389,7 @@ const getDoc = (src) => {
   return DOC_CACHE.get(src);
 };
 function prefetchLessons() {
-  const list = [...Object.values(VIEWERS).filter((v) => !v.direct).map((v) => v.src), ...Object.values(CARDS).flat().filter((c) => c.lesson).map((c) => c.lesson)];
+  const list = [...Object.values(VIEWERS).filter((v) => !v.direct && !v.plain).map((v) => v.src), ...Object.values(CARDS).flat().filter((c) => c.lesson).map((c) => c.lesson)];
   let i = 0;
   const next = () => { if (i >= list.length) return; const src = list[i++]; getDoc(src).catch(() => {}).finally(() => setTimeout(next, 150)); };
   next();
@@ -441,6 +443,12 @@ function Loader({ ready, label = "Loading the 3D lesson" }) {
       <div className="fl-text">{label}</div>
     </div>
   ) : null;
+}
+
+// A plain page in the viewer (the calculator): no patches or lesson scaling, just the site's loading bar until it is ready.
+function PlainFrame({ src, title }) {
+  const [shown, setShown] = useState(false);
+  return <><Loader key={src} ready={shown} label="Loading the calculator" /><iframe className="model" title={title} src={src} onLoad={() => setShown(true)} /></>;
 }
 
 function ModelFrame({ src, title, patches, cover }) {
@@ -662,7 +670,8 @@ export default function Home() {
   useEffect(() => {
     if (!supabase) return;
     supabase.from("sections").select("*").order("position").then(({ data }) => {
-      if (data && data.length) setSections(data);
+      // the Calculator tab is always added after the lessons, even if the database does not list it
+      if (data && data.length) setSections(data.some((s) => s.slug === "calculator") ? data : [...data, FALLBACK.find((s) => s.slug === "calculator")]);
     });
   }, []);
 
@@ -705,7 +714,7 @@ export default function Home() {
           <div className="tabs" role="tablist">
             {sections.map((s, n) => (
               <button key={s.slug} type="button" role="tab" className="tac tab" aria-selected={n === i} aria-current={n === i ? "page" : undefined} onClick={() => pick(n)}>
-                {s.tab}
+                {s.tab}{s.slug === "calculator" && <span className="new">New</span>}
               </button>
             ))}
           </div>
@@ -756,7 +765,7 @@ export default function Home() {
                 style={showModel ? { marginTop: 12 } : undefined}
               >
                 {showModel ? (
-                  viewer.direct ? <IntroFrame key={x.slug} frameRef={introFrame} title={viewer.title} src={viewer.src} /> : <ModelFrame key={x.slug} {...viewer} />
+                  viewer.direct ? <IntroFrame key={x.slug} frameRef={introFrame} title={viewer.title} src={viewer.src} /> : viewer.plain ? <PlainFrame key={x.slug} src={viewer.src} title={viewer.title} /> : <ModelFrame key={x.slug} {...viewer} />
                 ) : (
                   <>
                     <Drone />
