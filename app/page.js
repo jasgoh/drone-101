@@ -34,7 +34,9 @@ html.db #dbsecs .dbsec:hover:where(:not(.on):not(:disabled)),html.db :is(#dbback
 html.db #dbsecs .dbsec.on{translate:calc(var(--btn-raise) * -1) calc(var(--btn-raise) * -1);box-shadow:calc(var(--btn-off) + var(--btn-raise)) calc(var(--btn-off) + var(--btn-raise)) 0 var(--btn-shadow)!important}
 html.db #dbsecs .dbsec:active:not(:disabled),html.db :is(#dbback,#dbnext):active:not(:disabled){translate:var(--btn-off) var(--btn-off);box-shadow:0 0 0 var(--btn-shadow)!important;transition-duration:.05s!important}
 html.db :is(#dbsecs .dbsec,#dbback,#dbnext):focus-visible{outline:3px solid var(--btn-focus);outline-offset:3px}
-@media (prefers-reduced-motion:reduce){html.db :is(#dbsecs .dbsec,#dbback,#dbnext){translate:0 0!important}}`;
+@media (prefers-reduced-motion:reduce){html.db :is(#dbsecs .dbsec,#dbback,#dbnext){translate:0 0!important}}
+html.db :is(#dbback,#dbnext)::after{content:"";position:absolute;inset:calc(var(--btn-border-sm) * -1) calc((var(--btn-border-sm) + var(--btn-lift)) * -1) calc((var(--btn-border-sm) + var(--btn-lift)) * -1) calc(var(--btn-border-sm) * -1)}
+#mobnav :is(#dbback,#dbnext)::after{display:none}`;
 const tactileStyle = () => {
   const cs = getComputedStyle(document.documentElement);
   const vars = BTN_VARS.map((n) => `${n}:${cs.getPropertyValue(n).trim()}`).join(";");
