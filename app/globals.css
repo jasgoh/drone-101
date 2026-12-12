@@ -15,6 +15,16 @@
   --body:Barlow,system-ui,-apple-system,"Segoe UI",sans-serif;
   --mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
   --spring:cubic-bezier(.3,1.6,.5,1);
+  /* tactile buttons: the hard shadow's colour and every size live here (the lessons copy these too) */
+  --btn-shadow:#000000;   /* shadow colour */
+  --btn-border:3px;       /* border on the header tabs and the site's own buttons */
+  --btn-border-sm:2.5px;  /* border on the smaller buttons inside the lessons, and the tabs on phones */
+  --btn-off:4px;          /* shadow offset at rest */
+  --btn-lift:2px;         /* how far a button rises on hover */
+  --btn-raise:3px;        /* how far the selected tab sits raised */
+  --btn-focus:#2F6FE0;    /* keyboard focus ring on light backgrounds */
+  --btn-focus-dark:#FFFFFF; /* keyboard focus ring on the dark header */
+  --btn-move:translate .12s var(--spring),box-shadow .12s ease,background-color .15s;
 }
 @media (prefers-color-scheme:dark){:root{
   --bg:#151b23; --card:#1d2530; --tint:#26364a;
@@ -27,12 +37,13 @@ button{font:inherit;color:inherit}
 .pad{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 
 /* ---- pressable blocks: lift on hover, drop flat on press ---- */
-.tac{--o:4px;border:3px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;
-  box-shadow:var(--o) var(--o) 0 var(--ridge);translate:0 0;
-  transition:translate .12s var(--spring),box-shadow .12s ease,background-color .15s;touch-action:manipulation}
-.tac:hover{translate:-2px -2px;box-shadow:calc(var(--o) + 2px) calc(var(--o) + 2px) 0 var(--ridge)}
-.tac:active{translate:var(--o) var(--o);box-shadow:0 0 0 var(--ridge);transition-duration:.05s}
-.tac:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.tac{--o:var(--btn-off);border:var(--btn-border) solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;
+  box-shadow:var(--o) var(--o) 0 var(--btn-shadow);translate:0 0;
+  transition:var(--btn-move);touch-action:manipulation}
+.tac:hover:not(:disabled){translate:calc(var(--btn-lift) * -1) calc(var(--btn-lift) * -1);box-shadow:calc(var(--o) + var(--btn-lift)) calc(var(--o) + var(--btn-lift)) 0 var(--btn-shadow)}
+.tac:active:not(:disabled){translate:var(--o) var(--o);box-shadow:0 0 0 var(--btn-shadow);transition-duration:.05s}
+.tac:disabled{cursor:default}
+.tac:focus-visible{outline:3px solid var(--btn-focus);outline-offset:3px}
 
 /* ---- header: title and tabs on one row (they wrap inside the bar if the window is too narrow) ---- */
 /* ink header: the same dark bar in both themes */
@@ -45,13 +56,16 @@ h1{margin:0;font:900 calc(2.1rem*var(--t))/1 var(--display);font-stretch:115%;le
 .tabs{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:12px;padding:calc(7px*var(--s)) 12px calc(7px*var(--s)) 4px} /* equal top and bottom, so the tabs line up with the title */
 .tab{flex:none;padding:calc(.65rem*var(--t)) calc(.95rem*var(--t));font:800 calc(.85rem*var(--t))/1 var(--display);letter-spacing:.02em;text-transform:uppercase;white-space:nowrap}
 /* tab states on the ink bar (".hd .tab" outranks the shared pressable-block rules) */
-.hd .tab{background:var(--tab-bg);color:var(--tab-text);border:3px solid var(--tab-border);box-shadow:none;translate:0 0;
-  transition:translate .1s ease,background-color .15s,box-shadow .1s}
-.hd .tab:hover{background:var(--tab-bg-hover);translate:0 0;box-shadow:none}
-.hd .tab[aria-current="page"],.hd .tab[aria-current="page"]:hover{background:var(--tab-active-bg);color:var(--tab-active-text);border-color:var(--tab-active-bg);box-shadow:5px 5px 0 #000;translate:0 0}
-.hd .tab:active,.hd .tab[aria-current="page"]:active{translate:3px 3px;transition-duration:.1s}
-.hd .tab[aria-current="page"]:active{box-shadow:2px 2px 0 #000}
-.hd .tab:focus-visible{outline:3px solid var(--tab-focus);outline-offset:3px}
+/* rest: hard shadow down-right; hover: rises up-left; selected: stays raised higher; pressed: sinks in, shadow gone */
+.hd .tab{background:var(--tab-bg);color:var(--tab-text);border:var(--btn-border) solid var(--tab-border);translate:0 0;
+  box-shadow:var(--btn-off) var(--btn-off) 0 var(--btn-shadow);transition:var(--btn-move);touch-action:manipulation}
+.hd .tab:hover:where(:not([aria-current="page"]):not(:disabled)){background:var(--tab-bg-hover);translate:calc(var(--btn-lift) * -1) calc(var(--btn-lift) * -1);
+  box-shadow:calc(var(--btn-off) + var(--btn-lift)) calc(var(--btn-off) + var(--btn-lift)) 0 var(--btn-shadow)}
+.hd .tab[aria-current="page"]{background:var(--tab-active-bg);color:var(--tab-active-text);border-color:var(--tab-active-bg);
+  translate:calc(var(--btn-raise) * -1) calc(var(--btn-raise) * -1);box-shadow:calc(var(--btn-off) + var(--btn-raise)) calc(var(--btn-off) + var(--btn-raise)) 0 var(--btn-shadow)}
+.hd .tab:active:not(:disabled){translate:var(--btn-off) var(--btn-off);box-shadow:0 0 0 var(--btn-shadow);transition-duration:.05s}
+.hd .tab:disabled{cursor:default}
+.hd .tab:focus-visible{outline:3px solid var(--btn-focus-dark);outline-offset:3px}
 /* the "New" badge on the Calculator tab */
 .hd .tab .new{display:inline-block;margin-left:.45em;padding:2px 4px;background:#fff;color:#1C2230;font:700 .62em/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.04em;vertical-align:.12em}
 .hd .tab[aria-current="page"] .new{background:#1C2230;color:#fff}
@@ -85,7 +99,8 @@ h2{margin:0;font:900 1.9rem/.95 var(--display);font-stretch:112%;letter-spacing:
 .prop{transform-box:fill-box;transform-origin:center;animation:spin .5s linear infinite}
 .paused .prop{animation-play-state:paused}
 @keyframes spin{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){.prop{animation:none}.tac,.tab{transition:none}}
+/* reduced motion: buttons keep their shadow and colour changes but don't move */
+@media (prefers-reduced-motion:reduce){.prop{animation:none}.tac,.tac:hover,.tac:active,.hd .tab,.hd .tab:hover,.hd .tab[aria-current="page"],.hd .tab:active{translate:0 0!important}}
 
 .panel{padding:18px;display:flex;flex-direction:column;gap:14px;min-height:0;overflow:auto}
 .panel[hidden]{display:none}
@@ -242,8 +257,8 @@ html[data-intro] .frame-loading{display:none}
   .brand h1{font-size:1.4rem}
   .tabs{flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto;gap:8px;padding:2px 14px 12px 2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
   .tabs::-webkit-scrollbar{display:none}
-  .hd .tab{padding:.55rem .75rem;font-size:.74rem;border-width:2px}
-  .hd .tab[aria-current="page"],.hd .tab[aria-current="page"]:hover{box-shadow:3px 3px 0 #000}
+  .hd{--btn-off:3px;--btn-raise:2px} /* smaller lift on phones, so the raised tab stays inside the scrolling row */
+  .hd .tab{padding:.55rem .75rem;font-size:.74rem;border-width:var(--btn-border-sm)}
   main{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 10px 12px;gap:14px}
   main.full,main.lessonview{grid-template-rows:minmax(0,1fr);overflow:hidden}
   main.full .stage,main.lessonview .stage{min-height:0;height:100%;padding:0;border-width:3px;box-shadow:4px 4px 0 var(--line)}
