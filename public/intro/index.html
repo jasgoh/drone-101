@@ -3163,7 +3163,8 @@ const _qd = new THREE.Quaternion(), _qe = new THREE.Quaternion(), _qt = new THRE
 const K = {};
 /* POSITION MODE (the default, like a DJI drone's P mode): the flight controller also knows where it is (GPS) and how high
    (barometer). Let go of the sticks and it brakes, then holds its spot and height, leaning into the wind as needed.
-   Right stick = how fast to move (up to 10 m/s), W/S = climb / descend speed, A/D = turn. Tilt is limited to about 32°.
+   Right stick = how fast to move (up to 15 m/s), W/S = climb / descend speed (up to 8 m/s up, 4 m/s down), A/D = turn.
+   Tilt is limited to 40°. Full W punches the throttle hard for a moment, then eases off as it reaches climb speed.
    M switches to ANGLE mode: still self-levelling, but you hold the height with the throttle and nothing stops the drift. */
 const FM = { pos: true, hold: null, alt: null, ix: 0, iz: 0, ia: 0 };
 const BAT_LIFE = 1.25;   // battery endurance factor (1 = original)
@@ -3179,15 +3180,15 @@ function posCtl(dt, yaw) {
   if (agl < 0.03 && sz < 0.15 && S.v.y <= 0.05) { fmReset(); S.thr = 0; _rc.t = 0; return [0, 0]; }   // on the ground: motors idle until you climb
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
   let vx = 0, vz = 0, vy = 0;
-  if (Math.abs(_rc.p) > 0.05 || Math.abs(_rc.r) > 0.05) { FM.hold = null; vx = 10 * (_rc.p * fx + _rc.r * rx); vz = 10 * (_rc.p * fz + _rc.r * rz); }
+  if (Math.abs(_rc.p) > 0.05 || Math.abs(_rc.r) > 0.05) { FM.hold = null; vx = 15 * (_rc.p * fx + _rc.r * rx); vz = 15 * (_rc.p * fz + _rc.r * rz); }
   else { if (!FM.hold && Math.hypot(S.v.x, S.v.z) < 0.8) FM.hold = S.p.clone();   // braked: lock this spot
     if (FM.hold) { vx = clamp(1.2 * (FM.hold.x - S.p.x), -3, 3); vz = clamp(1.2 * (FM.hold.z - S.p.z), -3, 3); } }
-  if (Math.abs(sz) > 0.08) { FM.alt = null; vy = sz > 0 ? 4 * sz : 3 * sz; if (sz < 0 && agl < 3) vy = Math.max(vy, -0.8 - 0.75 * agl); }   // slows down to land
+  if (Math.abs(sz) > 0.08) { FM.alt = null; vy = sz > 0 ? 8 * sz : 4 * sz; if (sz < 0 && agl < 3) vy = Math.max(vy, -0.8 - 0.75 * agl); }   // slows down to land
   else { if (FM.alt === null) FM.alt = S.p.y; vy = clamp(1.5 * (FM.alt - S.p.y), -2, 2); }
   const ex = vx - S.v.x, ez = vz - S.v.z, ey = vy - S.v.y;
   FM.ix = clamp(FM.ix + 0.8 * ex * dt, -4, 4); FM.iz = clamp(FM.iz + 0.8 * ez * dt, -4, 4); FM.ia = clamp(FM.ia + 1.2 * ey * dt, -4, 4);   // trims out wind and drag
-  let ax = 2.2 * ex + FM.ix, az = 2.2 * ez + FM.iz; const up = Math.max(2, G + 3 * ey + FM.ia);
-  const lim = up * Math.tan(0.56), ah = Math.hypot(ax, az); if (ah > lim) { ax *= lim / ah; az *= lim / ah; }
+  let ax = 2.2 * ex + FM.ix, az = 2.2 * ez + FM.iz; const up = clamp(G + 5 * ey + FM.ia, 2, 4 * G);
+  const lim = up * Math.tan(0.70), ah = Math.hypot(ax, az); if (ah > lim) { ax *= lim / ah; az *= lim / ah; }
   const vf = S.soc > 0 ? (S.volt / 25.2) ** 2 : 0.15;
   S.thr = clamp(Math.sqrt(MASS * Math.hypot(ax, up, az) / (4 * FMAX * vf)), 0, 1); _rc.t = S.thr;
   return [-Math.atan2(ax * fx + az * fz, up), -Math.atan2(ax * rx + az * rz, up)]; }
@@ -3367,7 +3368,7 @@ function resetFlight() { fmReset(); const g = groundAt(0, 0); S.p.set(0, g + FOO
 
 // ---------------------------------------------------------------- cameras
 const fpvWorld = V(), camPos = V(), camLook = V(), _v2 = new THREE.Vector2();
-function setCamMode(m) { camMode = m; camera.fov = m === 'fpv' ? 90 : 62; if (flying) camera.near = m === 'fpv' ? 0.03 : 0.1; camera.updateProjectionMatrix(); $('camTxt').textContent = m === 'fpv' ? 'FPV' : 'CHASE'; }
+function setCamMode(m) { camMode = m; camera.fov = m === 'fpv' ? 90 : 62; if (flying) camera.near = m === 'fpv' ? 0.03 : m === 'sky' ? 0.3 : 0.1; camera.updateProjectionMatrix(); $('camTxt').textContent = m === 'fpv' ? 'FPV' : m === 'sky' ? 'SKY' : 'CHASE'; }
 const VHIST = []; let vClock = 0;
 function updateCam(dt) {
   vClock += dt; VHIST.push({ t: vClock, p: S.p.clone(), q: S.q.clone() }); while (VHIST.length > 2 && VHIST[1].t <= vClock - 0.25) VHIST.shift();
@@ -3376,6 +3377,10 @@ function updateCam(dt) {
     if (h) { craft.position.copy(h.p); craft.quaternion.copy(h.q); craft.updateMatrixWorld(true); }
     fpvMount.getWorldPosition(camera.position); fpvMount.getWorldQuaternion(camera.quaternion);
     if (h) { craft.position.copy(S.p); craft.quaternion.copy(S.q); craft.updateMatrixWorld(true); } return; }
+  if (camMode === 'sky') { const h = Math.max(0, S.p.y - groundAt(S.p.x, S.p.z, S.p.y)), k = 1 - Math.exp(-dt * 4);
+    _e.setFromQuaternion(S.q, 'YXZ'); const fx = -Math.sin(_e.y), fz = -Math.cos(_e.y), back = 3 + 0.15 * h, upo = 1.5 + 0.1 * h, ahead = 1 + 0.9 * h;
+    camPos.lerp(fpvWorld.set(S.p.x - fx * back, S.p.y + upo, S.p.z - fz * back), k); camPos.y = Math.max(camPos.y, groundAt(camPos.x, camPos.z, camPos.y) + 0.3);
+    camera.position.copy(camPos); camLook.lerp(fpvWorld.set(S.p.x + fx * ahead, S.p.y - 0.9 * h, S.p.z + fz * ahead), k); camera.lookAt(camLook); return; }
   _e.setFromQuaternion(S.q, 'YXZ'); const fx = -Math.sin(_e.y), fz = -Math.cos(_e.y);
   const cd = 0.64 * CHASE_K, ch = 0.21 * CHASE_K;
   camPos.lerp(fpvWorld.set(S.p.x - fx * cd, S.p.y + ch, S.p.z - fz * cd), 1 - Math.exp(-dt * 6));
@@ -3772,7 +3777,7 @@ function pickCity(id) { const c = CITY_BY_ID[id]; if (!c) return; if (ENV && ENV
 const FLY_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
 addEventListener('keydown', e => { if (!flying) return; if (FLY_KEYS.includes(e.code)) e.preventDefault(); K[e.code] = true;
   if (e.repeat) return;
-  if (e.code === 'KeyC') setCamMode(camMode === 'chase' ? 'fpv' : 'chase');
+  if (e.code === 'KeyC') { const o = ['chase', 'fpv', 'sky'], n = o[(o.indexOf(camMode) + 1) % 3]; setCamMode(n); if (n === 'sky') showMsg('Sky camera: above and behind, looking down · climb with W for a bird\'s-eye view', 3); }
   if (e.code === 'KeyR') resetFlight();
   if (e.code === 'KeyV') { WIND.level = (WIND.level + 1) % WIND.LV.length; const L = WIND.LV[WIND.level]; showMsg('Wind: ' + L.n.toLowerCase() + (L.mean ? ' · about ' + L.mean + ' m/s at 10 m, gusting to ' + (L.mean + L.gust) : ''), 2.5); }
   if (e.code === 'KeyN') { REAL.on = !REAL.on; EST.q.copy(S.q); EST.g.copy(S.w); RCBUF.length = 0; showMsg(REAL.on ? 'Real: sensor noise, filtered gyro, radio + video latency' : 'Ideal: perfect sensors, zero latency', 2.5); }
