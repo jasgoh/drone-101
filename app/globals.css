@@ -44,6 +44,9 @@ button{font:inherit;color:inherit}
 .tac:active:not(:disabled){translate:var(--o) var(--o);box-shadow:0 0 0 var(--btn-shadow);transition-duration:.05s}
 .tac:disabled{cursor:default}
 .tac:focus-visible{outline:3px solid var(--btn-focus);outline-offset:3px}
+/* a hover catch area that reaches 2px further right and down, so a raised button can't bounce under a cursor resting on its edge */
+.hd .tab,.back{position:relative}
+.hd .tab::after,.back::after{content:"";position:absolute;inset:calc(var(--btn-border) * -1) calc((var(--btn-border) + var(--btn-lift)) * -1) calc((var(--btn-border) + var(--btn-lift)) * -1) calc(var(--btn-border) * -1)}
 
 /* ---- header: title and tabs on one row (they wrap inside the bar if the window is too narrow) ---- */
 /* ink header: the same dark bar in both themes */
