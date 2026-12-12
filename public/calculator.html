@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Drone calculator</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Barlow:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+:root{
+  --header-bg:#1C2230; --header-line:#F6B027; --logo:#F6B027;
+  --tab-bg:#2B3345; --tab-text:#F2EEE6; --tab-active-bg:#F6B027; --tab-active-text:#1C2230;
+  --accent:#f2b134; --accent-fg:#17212d;
+  --bg:#eef1f5; --card:#fbfcfd; --tint:#dfe7f0;
+  --ink:#17212d; --mute:#5b6878; --line:#17212d; --ridge:#17212d;
+  --chip:#27415f; --chip-fg:#fff;
+  --ok:#2f9e5b; --warn:#e39b16; --bad:#d6453d;
+  --ok-bg:#dff3e6; --warn-bg:#fdf0d4; --bad-bg:#fbe0de;
+  --display:Archivo,"Arial Black",system-ui,sans-serif;
+  --body:Barlow,system-ui,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 1rem/1.45 var(--body);-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+
+main{padding:20px 16px 30px;max-width:1500px;margin:0 auto;display:grid;grid-template-columns:minmax(0,430px) minmax(0,1fr);gap:22px;align-items:start}
+.card{background:var(--card);border:4px solid var(--line);box-shadow:6px 6px 0 var(--ridge);min-width:0}
+h2{margin:0;font:900 1.7rem/.95 var(--display);font-stretch:112%;letter-spacing:-.025em;text-transform:uppercase}
+h3{margin:0;font:900 1rem/1 var(--display);font-stretch:110%;text-transform:uppercase;letter-spacing:-.01em}
+.eyebrow{font:700 .66rem var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}
+.ph{display:flex;gap:12px;align-items:center;padding:16px 16px 10px}
+.bn{width:44px;height:44px;border:3px solid var(--line);background:var(--accent);color:var(--accent-fg);display:grid;place-items:center;font:900 1.2rem var(--display);flex:none}
+.intro{margin:0 16px 12px;color:var(--mute);font-size:.93rem}
+
+/* inputs */
+.presets{display:flex;gap:6px;flex-wrap:wrap;margin:0 16px 14px}
+.chipbtn{border:2px solid var(--line);background:var(--card);padding:5px 9px;font:700 .72rem var(--mono);cursor:pointer;box-shadow:3px 3px 0 var(--ridge)}
+.chipbtn.on{background:var(--accent);color:var(--accent-fg)}
+.fs{border-top:3px solid var(--line);padding:12px 16px 14px}
+.grp{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.grp .ic{width:26px;height:26px;border:2.5px solid var(--line);border-radius:50%;display:grid;place-items:center;font:900 .8rem var(--display);background:var(--tint)}
+.f{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+label{display:flex;flex-direction:column;gap:3px;font:600 .78rem var(--body);color:var(--mute)}
+.inp{display:flex;border:2px solid var(--line);background:var(--card)}
+.inp input,.inp select{flex:1;min-width:0;border:0;background:transparent;padding:6px 8px;font:700 .9rem var(--mono);color:var(--ink);outline:none}
+.inp:focus-within{outline:3px solid var(--accent);outline-offset:1px}
+.inp span{font:700 .7rem var(--mono);background:var(--tint);color:var(--ink);padding:0 7px;display:grid;place-items:center;border-left:2px solid var(--line)}
+.f .wide{grid-column:1/-1}
+.hint{font:500 .72rem var(--body);color:var(--mute);margin-top:8px}
+
+/* results */
+.res{display:flex;flex-direction:column;gap:22px;min-width:0}
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding:16px 16px 6px;flex-wrap:wrap}
+.verdict{display:flex;align-items:center;gap:10px;padding:8px 12px;border:3px solid var(--line);font:800 .85rem var(--display);text-transform:uppercase;letter-spacing:.01em}
+.verdict i{width:14px;height:14px;border-radius:50%;border:2px solid var(--line)}
+.gauges{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;padding:12px 16px 18px}
+.g{border:2.5px solid var(--line);padding:8px 6px 10px;text-align:center;background:var(--card)}
+.g svg{width:100%;height:auto;display:block}
+.g b{display:block;font:800 1.35rem/1 var(--mono);margin-top:-6px}
+.g small{display:block;font:600 .72rem var(--body);color:var(--mute);margin-top:4px;line-height:1.2}
+.g em{display:inline-block;font:700 .6rem var(--mono);font-style:normal;padding:2px 6px;margin-top:6px;border:1.5px solid var(--line)}
+.ok em{background:var(--ok-bg)} .warn em{background:var(--warn-bg)} .bad em{background:var(--bad-bg)}
+
+.tables{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:0 16px 16px}
+.tb{border:2.5px solid var(--line)}
+.tb h3{padding:8px 10px;border-bottom:2.5px solid var(--line);background:var(--tint);font-size:.85rem}
+.tb dl{margin:0;padding:6px 10px 8px;display:grid;grid-template-columns:1fr auto;gap:3px 8px;font-size:.84rem}
+.tb dt{color:var(--mute)} .tb dd{margin:0;font:700 .8rem var(--mono);text-align:right;white-space:nowrap}
+
+.checks{padding:4px 16px 16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ck{display:flex;gap:10px;padding:10px 12px;border:2.5px solid var(--line);font-size:.9rem}
+.ck .dot{flex:none;width:22px;height:22px;border-radius:50%;border:2.5px solid var(--line);display:grid;place-items:center;font:900 .7rem var(--display);color:#fff}
+.ck.ok{background:var(--ok-bg)} .ck.ok .dot{background:var(--ok)}
+.ck.warn{background:var(--warn-bg)} .ck.warn .dot{background:var(--warn)}
+.ck.bad{background:var(--bad-bg)} .ck.bad .dot{background:var(--bad)}
+.ck b{display:block;font:800 .85rem var(--display);text-transform:uppercase;letter-spacing:.01em}
+.ck p{margin:2px 0 0;color:var(--ink);opacity:.85}
+
+.foot{padding:0 16px 16px;display:flex;gap:10px;flex-wrap:wrap}
+.tac{border:3px solid var(--line);background:var(--card);padding:8px 14px;font:800 .8rem var(--display);text-transform:uppercase;box-shadow:4px 4px 0 var(--ridge);cursor:pointer}
+.tac.y{background:var(--accent);color:var(--accent-fg)}
+.note{font:500 .75rem var(--body);color:var(--mute);padding:0 16px 16px}
+.sharebox{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 16px 14px}
+.sharebox input{flex:1;min-width:200px;border:2px solid var(--line);background:var(--card);padding:6px 8px;font:600 .78rem var(--mono)}
+.sharebox span{font:700 .75rem var(--mono);color:var(--ok)}
+.cmpwrap{padding:4px 16px 12px;overflow-x:auto}
+.cmp{width:100%;border-collapse:collapse;font-size:.88rem}
+.cmp th,.cmp td{border:2px solid var(--line);padding:6px 10px;text-align:right;white-space:nowrap}
+.cmp th:first-child,.cmp td:first-child{text-align:left}
+.cmp thead th{background:var(--tint);font:800 .78rem var(--display);text-transform:uppercase}
+.cmp td{font:700 .82rem var(--mono)} .cmp td:first-child{font:500 .86rem var(--body);color:var(--mute)}
+.cmp .up{color:var(--ok)} .cmp .down{color:var(--bad)}
+[hidden]{display:none!important}
+
+@media (max-width:1250px){.gauges{grid-template-columns:repeat(3,minmax(0,1fr))}.tables{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:980px){main{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:620px){
+  .gauges{grid-template-columns:repeat(2,minmax(0,1fr))} .tables,.checks{grid-template-columns:minmax(0,1fr)}
+  h2{font-size:1.4rem}
+}
+</style>
+</head>
+<body>
+
+
+<main>
+  <!-- inputs -->
+  <section class="card" aria-label="Your build">
+    <div class="ph"><div class="bn">07</div><div><div class="eyebrow">Section 7 · Spec your drone</div><h2>Your build</h2></div></div>
+    <p class="intro">Enter your parts, or start from an example. Every result updates as you type.</p>
+    <div class="presets" id="presets"></div>
+
+    <div class="fs"><div class="grp"><span class="ic">1</span><h3>Frame &amp; air</h3></div>
+      <div class="f">
+        <label>Weight without battery<div class="inp"><input id="dry" type="number"><span>g</span></div></label>
+        <label>Rotors<div class="inp"><select id="rot"><option>3</option><option selected>4</option><option>6</option><option>8</option></select></div></label>
+        <label>Field elevation<div class="inp"><input id="elev" type="number"><span>m</span></div></label>
+        <label>Air temperature<div class="inp"><input id="temp" type="number"><span>°C</span></div></label>
+      </div>
+    </div>
+    <div class="fs"><div class="grp"><span class="ic">2</span><h3>Battery</h3></div>
+      <div class="f">
+        <label>Cells (S)<div class="inp"><select id="cells"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option selected>6</option></select><span>S</span></div></label>
+        <label>Capacity<div class="inp"><input id="cap" type="number"><span>mAh</span></div></label>
+        <label>C rating (continuous)<div class="inp"><input id="crate" type="number"><span>C</span></div></label>
+        <label>Battery weight<div class="inp"><input id="bw" type="number"><span>g</span></div></label>
+      </div>
+    </div>
+    <div class="fs"><div class="grp"><span class="ic">3</span><h3>Motor &amp; ESC</h3></div>
+      <div class="f">
+        <label>Motor KV<div class="inp"><input id="kv" type="number"><span>KV</span></div></label>
+        <label>Motor resistance<div class="inp"><input id="rm" type="number" step="0.001"><span>Ω</span></div></label>
+        <label>No-load current<div class="inp"><input id="io" type="number" step="0.1"><span>A</span></div></label>
+        <label>ESC rating (continuous)<div class="inp"><input id="esc" type="number"><span>A</span></div></label>
+      </div>
+    </div>
+    <div class="fs"><div class="grp"><span class="ic">4</span><h3>Propeller</h3></div>
+      <div class="f">
+        <label>Diameter<div class="inp"><input id="dia" type="number" step="0.1"><span>in</span></div></label>
+        <label>Pitch<div class="inp"><input id="pitch" type="number" step="0.1"><span>in</span></div></label>
+        <label class="wide">Blades<div class="inp"><select id="bl"><option>2</option><option selected>3</option><option>4</option></select></div></label>
+      </div>
+      <p class="hint">Tip: motor resistance and no-load current are on the motor's spec sheet.</p>
+    </div>
+  </section>
+
+  <!-- results -->
+  <section class="res">
+    <div class="card">
+      <div class="top">
+        <div><div class="eyebrow">Results</div><h2 id="ttl">Will it fly?</h2></div>
+        <div class="verdict" id="verdict"><i></i><span></span></div>
+      </div>
+      <div class="gauges" id="gauges"></div>
+      <div class="tables" id="tables"></div>
+    </div>
+    <div class="card" id="cmpCard" hidden>
+      <div class="top"><div><div class="eyebrow">Compare · saved build vs. what you have now</div><h2>Side by side</h2></div></div>
+      <div class="cmpwrap"><table class="cmp" id="cmpTable"></table></div>
+      <p class="note">Change any part on the left and watch the right-hand column. Click "Clear comparison" when you are done.</p>
+    </div>
+    <div class="card">
+      <div class="top"><div><div class="eyebrow">Checks · what the numbers mean</div><h2>Build checks</h2></div></div>
+      <div class="checks" id="checks"></div>
+      <div class="foot"><button class="tac y" id="cmpBtn" type="button">Compare with another build</button><button class="tac" id="csvBtn" type="button">Download .csv</button><button class="tac" id="shareBtn" type="button">Share link</button></div>
+      <div class="sharebox" id="sharebox" hidden><input id="shareUrl" readonly aria-label="Link to this build"><span id="shareMsg"></span></div>
+      <p class="note">Estimates from a simple physics model of the props, motors and battery. Real numbers vary by ±15 %: always check on a test bench.</p>
+    </div>
+  </section>
+</main>
+
+<script>
+const PRESETS = {
+  "5-inch freestyle 6S": {dry:420,rot:4,elev:30,temp:28,cells:6,cap:1300,crate:100,bw:210,kv:1950,rm:0.045,io:1.6,esc:45,dia:5.1,pitch:4.3,bl:3},
+  "7-inch long range":   {dry:520,rot:4,elev:500,temp:25,cells:6,cap:4000,crate:35,bw:620,kv:900,rm:0.041,io:2,esc:70,dia:7,pitch:3.5,bl:3},
+  "3-inch cinewhoop":    {dry:210,rot:4,elev:30,temp:28,cells:4,cap:850,crate:95,bw:100,kv:3800,rm:0.09,io:0.8,esc:25,dia:3,pitch:3,bl:4},
+  "Mark 5 (site build)": {dry:430,rot:4,elev:30,temp:28,cells:4,cap:1500,crate:100,bw:180,kv:2400,rm:0.06,io:1.4,esc:35,dia:5.1,pitch:4.3,bl:3},
+};
+const ids = ["dry","rot","elev","temp","cells","cap","crate","bw","kv","rm","io","esc","dia","pitch","bl"];
+const $ = id => document.getElementById(id);
+const pr = $("presets");
+Object.keys(PRESETS).forEach((k,i) => { const b = document.createElement("button"); b.className = "chipbtn" + (i===1?" on":""); b.textContent = k;
+  b.onclick = () => { pr.querySelectorAll(".chipbtn").forEach(x=>x.classList.remove("on")); b.classList.add("on"); load(PRESETS[k]); }; pr.appendChild(b); });
+function load(p){ ids.forEach(k => $(k).value = p[k]); calc(); }
+ids.forEach(k => $(k).addEventListener("input", calc));
+
+// ---- simple physics model ----
+function calc(){
+  const v = Object.fromEntries(ids.map(k => [k, parseFloat($(k).value) || 0]));
+  const rho = 1.225 * Math.exp(-v.elev/8500) * 288/(273+v.temp);          // air density
+  const D = v.dia*0.0254, pd = v.pitch/Math.max(v.dia,0.1);
+  const Ct = 0.135*Math.pow(pd/0.86,0.6)*Math.pow(v.bl/3,0.6), Cp = 0.089*Math.pow(pd/0.86,1.4)*Math.pow(v.bl/3,0.8);
+  const thrust = n => Ct*rho*n*n*D**4, shaft = n => Cp*rho*n**3*D**5;      // n in rev/s
+  const auw = v.dry + v.bw, wN = auw/1000*9.81;
+  const Rb = 0.004*v.cells, Vnom = 3.85*v.cells;
+  // full throttle: find the current where the motor's shaft power matches what the prop absorbs
+  let lo = v.io, hi = Math.min(400, 0.5*Vnom/(v.rm + v.rot*Rb)), I = 0, Vb = Vnom, n = 0;
+  for (let k=0;k<60;k++){ I = (lo+hi)/2; Vb = Vnom - I*v.rot*Rb; const E = Vb - I*v.rm; n = Math.max(E,0)*v.kv/60;
+    const pm = (I - v.io*Math.sqrt(Math.max(E,0)/Vnom))*Math.max(E,0); if (pm > shaft(n)) hi = I; else lo = I; }
+  const Imax = I, nMax = n, Tmax = thrust(nMax), tw = Tmax*v.rot/wN, Pmax = Vb*Imax, effMax = shaft(nMax)/Pmax;
+  // hover
+  const nH = Math.sqrt(wN/v.rot/(Ct*rho*D**4)), EH = nH*60/v.kv, IH = v.io*Math.sqrt(EH/Vnom) + shaft(nH)/EH, VmH = EH + IH*v.rm;
+  const PH = VmH*IH*v.rot/0.9*1.2, IbH = PH/Vnom, VbH = Vnom - IbH*Rb, thr = Math.min(1, VmH/VbH), gW = auw/PH;
+  const ItotMax = Imax*v.rot, load = ItotMax/(v.cap/1000);
+  const hover = v.cap/1000*0.85/(PH/VbH)*60, mixed = hover*0.55;
+  const loss = Imax*Imax*v.rm + v.io*Vb*0.6, mTemp = v.temp + loss*0.45;
+  const res = {auw,tw,thr,hover,mixed,load,Imax,ItotMax,Pmax,PH,IH,nH,nMax,Tmax,gW,mTemp,effMax,Vb,VbH,
+    effH: shaft(nH)/(VmH*IH), Wh: Vnom*v.cap/1000, v};
+  LAST = res; render(res); drawCompare();
+}
+
+const st = (x, ok, warn, higherBetter=true) => higherBetter ? (x>=ok?"ok":x>=warn?"warn":"bad") : (x<=ok?"ok":x<=warn?"warn":"bad");
+const LBL = {ok:"GOOD", warn:"CHECK", bad:"PROBLEM"};
+function gauge(val, max, label, unit, s, digits=1){
+  const f = Math.max(0,Math.min(1,val/max)), a0 = Math.PI*1.15, a1 = -Math.PI*0.15, a = a0 + (a1-a0)*f;
+  const P = (r,t)=>[60+r*Math.cos(t), 62-r*Math.sin(t)];
+  const arc = (r,t0,t1)=>{ const [x0,y0]=P(r,t0),[x1,y1]=P(r,t1); return `M${x0} ${y0}A${r} ${r} 0 ${Math.abs(t1-t0)>Math.PI?1:0} 1 ${x1} ${y1}`; };
+  const col = {ok:"var(--ok)",warn:"var(--warn)",bad:"var(--bad)"}[s];
+  const [nx,ny] = P(36,a);
+  return `<div class="g ${s}"><svg viewBox="0 0 120 78"><path d="${arc(44,a0,a1)}" fill="none" stroke="var(--tint)" stroke-width="11"/>
+    <path d="${arc(44,a0,a)}" fill="none" stroke="${col}" stroke-width="11"/>
+    <path d="${arc(50,a0,a1)}" fill="none" stroke="var(--line)" stroke-width="2"/>
+    <line x1="60" y1="62" x2="${nx}" y2="${ny}" stroke="var(--line)" stroke-width="3.5" stroke-linecap="round"/>
+    <circle cx="60" cy="62" r="6" fill="var(--accent)" stroke="var(--line)" stroke-width="2.5"/></svg>
+    <b>${val.toFixed(digits)}<span style="font-size:.6em">${unit}</span></b><small>${label}</small><em>${LBL[s]}</em></div>`;
+}
+const t = (title, rows) => `<div class="tb"><h3>${title}</h3><dl>${rows.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl></div>`;
+function render(r){
+  const v = r.v;
+  const sTW = st(r.tw,3,2), sThr = st(r.thr,0.55,0.7,false), sHov = st(r.hover,6,3.5), sLoad = st(r.load,v.crate,v.crate*1.3,false);
+  const sEsc = st(r.Imax,v.esc*0.85,v.esc,false), sTemp = st(r.mTemp,70,90,false), sGW = st(r.gW,4,2.5);
+  $("gauges").innerHTML =
+    gauge(r.tw,12,"Thrust : weight",":1",sTW) + gauge(r.hover,30,"Hover flight time"," min",sHov) +
+    gauge(r.thr*100,100,"Hover throttle"," %",sThr,0) + gauge(r.load,Math.max(v.crate*1.5,10),"Battery load"," C",sLoad) +
+    gauge(r.mTemp,140,"Motor temp. (full)"," °C",sTemp,0) + gauge(r.gW,14,"Efficiency at hover"," g/W",sGW);
+  $("tables").innerHTML =
+    t("Battery",[["Pack",`${v.cells}S ${v.cap} mAh`],["Energy",`${r.Wh.toFixed(1)} Wh`],["Voltage at hover",`${r.VbH.toFixed(1)} V`],["Voltage at full",`${r.Vb.toFixed(1)} V`],["Mixed flying",`${r.mixed.toFixed(1)} min`]]) +
+    t("Motor @ hover",[["Current",`${r.IH.toFixed(1)} A`],["Speed",`${Math.round(r.nH*60)} rpm`],["Throttle",`${Math.round(r.thr*100)} %`],["Power (all)",`${Math.round(r.PH)} W`],["Efficiency",`${Math.round(r.effH*100)} %`]]) +
+    t("Motor @ full",[["Current",`${r.Imax.toFixed(1)} A`],["Speed",`${Math.round(r.nMax*60)} rpm`],["Thrust each",`${Math.round(r.Tmax/9.81*1000)} g`],["Power (all)",`${Math.round(r.Pmax*v.rot)} W`],["Efficiency",`${Math.round(r.effMax*100)} %`]]) +
+    t("Whole drone",[["All-up weight",`${Math.round(r.auw)} g`],["Total thrust",`${Math.round(r.Tmax/9.81*1000*v.rot)} g`],["Spare lift",`${Math.max(0,Math.round(r.Tmax/9.81*1000*v.rot/2 - r.auw))} g`],["Battery amps @ hover",`${(r.PH/r.VbH).toFixed(1)} A`],["Battery amps @ full",`${Math.round(r.ItotMax)} A`],["Air density",`${(1.225*Math.exp(-v.elev/8500)*288/(273+v.temp)).toFixed(2)} kg/m³`]]);
+  const ck = [
+    [sTW,"Thrust to weight",`${r.tw.toFixed(1)} : 1. ${sTW==="ok"?"Plenty of punch for climbs and flips.":sTW==="warn"?"Flies, but feels slow. Aim for 3 : 1 or more.":"Too heavy for these motors and props. It may not take off."}`],
+    [sThr,"Hover throttle",`${Math.round(r.thr*100)} %. ${sThr==="ok"?"Lots of room left to climb and recover.":"Little room left for climbs. Use lighter parts or bigger props."}`],
+    [sEsc,"ESC rating",`Each motor pulls ${r.Imax.toFixed(1)} A at full throttle; the ESC is rated ${v.esc} A. ${sEsc==="ok"?"Safe margin.":sEsc==="warn"?"Close to the limit: get a bigger ESC.":"Over the limit: the ESC will overheat or burn out."}`],
+    [sLoad,"Battery C rating",`Full throttle pulls ${r.load.toFixed(0)} C from a ${v.crate} C pack. ${sLoad==="ok"?"The battery can supply this.":sLoad==="warn"?"OK in short bursts only; long full-throttle runs will heat the pack.":"The pack will sag and heat up: use a higher C or bigger pack."}`],
+    [sTemp,"Motor heat",`About ${Math.round(r.mTemp)} °C after a long full-throttle run. ${sTemp==="ok"?"Fine.":"Hot: lower the prop pitch or KV."}`],
+    [sHov,"Flight time",`About ${r.hover.toFixed(1)} min hovering, ${r.mixed.toFixed(1)} min flying around, landing at 15 % left.`],
+  ];
+  $("checks").innerHTML = ck.map(([s,h,p])=>`<div class="ck ${s}"><span class="dot">${s==="ok"?"✓":"!"}</span><div><b>${h}</b><p>${p}</p></div></div>`).join("");
+  const worst = ck.some(c=>c[0]==="bad")?"bad":ck.some(c=>c[0]==="warn")?"warn":"ok";
+  const vd = $("verdict"); vd.style.background = `var(--${worst}-bg)`; vd.querySelector("i").style.background = `var(--${worst})`;
+  vd.querySelector("span").textContent = {ok:"Good to build",warn:"Flies, check the amber items",bad:"Fix the red items first"}[worst];
+}
+
+// ---- compare, CSV, share ----
+let LAST = null, SAVED = null;
+const KEYS = [["All-up weight","auw","g",0,false],["Thrust : weight","tw",":1",1,true],["Hover throttle","thrP","%",0,false],["Hover flight time","hover","min",1,true],["Mixed flying time","mixed","min",1,true],
+  ["Battery load (full)","load","C",0,false],["Current per motor (full)","Imax","A",1,false],["Motor temp. (full)","mTemp","°C",0,false],["Efficiency at hover","gW","g/W",1,true],["Total thrust","Ttot","g",0,true]];
+const metrics = r => ({ ...r, thrP: r.thr * 100, Ttot: r.Tmax / 9.81 * 1000 * r.v.rot });
+function drawCompare(){ const card = $("cmpCard"); if (!SAVED || !LAST) { card.hidden = true; return; } card.hidden = false; const A = metrics(SAVED.r), B = metrics(LAST);
+  $("cmpTable").innerHTML = `<thead><tr><th></th><th>${SAVED.name}</th><th>Now</th><th>Change</th></tr></thead><tbody>` + KEYS.map(([lab, k, u, d, hb]) => { const a = A[k], b = B[k], dv = b - a, better = Math.abs(dv) < 1e-9 ? "" : ((dv > 0) === hb ? "up" : "down");
+    return `<tr><td>${lab}</td><td>${a.toFixed(d)} ${u}</td><td>${b.toFixed(d)} ${u}</td><td class="${better}">${dv > 0 ? "+" : ""}${dv.toFixed(d)} ${u}</td></tr>`; }).join("") + "</tbody>"; }
+$("cmpBtn").onclick = () => { if (SAVED) { SAVED = null; $("cmpBtn").textContent = "Compare with another build"; }
+  else { const on = pr.querySelector(".chipbtn.on"); SAVED = { r: LAST, name: on ? on.textContent : "Saved build" }; $("cmpBtn").textContent = "Clear comparison";
+    setTimeout(() => $("cmpCard").scrollIntoView({ behavior: "smooth", block: "nearest" }), 50); }
+  drawCompare(); };
+const LABELS = {dry:"Weight without battery (g)",rot:"Rotors",elev:"Field elevation (m)",temp:"Air temperature (C)",cells:"Cells (S)",cap:"Capacity (mAh)",crate:"C rating",bw:"Battery weight (g)",kv:"Motor KV",rm:"Motor resistance (ohm)",io:"No-load current (A)",esc:"ESC rating (A)",dia:"Prop diameter (in)",pitch:"Prop pitch (in)",bl:"Blades"};
+$("csvBtn").onclick = () => { const r = metrics(LAST), rows = [["Section","Item","Value"], ...ids.map(k => ["Input", LABELS[k], $(k).value]), ...KEYS.map(([lab, k, u, d]) => ["Result", `${lab} (${u})`, r[k].toFixed(d)])];
+  const csv = rows.map(row => row.map(x => `"${String(x).replace(/"/g, '""')}"`).join(",")).join("\r\n"), a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = "drone-build.csv"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
+$("shareBtn").onclick = async () => { const q = ids.map(k => `${k}=${encodeURIComponent($(k).value)}`).join("&"), url = `${location.origin}/calculator.html#${q}`;
+  const box = $("sharebox"), inp = $("shareUrl"), msg = $("shareMsg"); box.hidden = false; inp.value = url; inp.select();
+  try { await navigator.clipboard.writeText(url); msg.textContent = "Copied"; } catch (e) { msg.textContent = "Select and copy this link"; } };
+// a shared link opens with its build already filled in
+function fromHash(){ if (!location.hash.includes("=")) return false; const p = new URLSearchParams(location.hash.slice(1)), o = {}; let n = 0;
+  ids.forEach(k => { if (p.has(k)) { o[k] = p.get(k); n++; } }); if (!n) return false; pr.querySelectorAll(".chipbtn").forEach(x => x.classList.remove("on")); ids.forEach(k => { if (o[k] != null) $(k).value = o[k]; }); calc(); return true; }
+if (!fromHash()) load(PRESETS["7-inch long range"]);
+</script>
+</body>
+</html>
