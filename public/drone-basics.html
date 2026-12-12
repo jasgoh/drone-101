@@ -3047,12 +3047,16 @@ const _qd = new THREE.Quaternion(), _qe = new THREE.Quaternion(), _qt = new THRE
 const K = {};
 /* POSITION MODE (the default, like a DJI drone's P mode): the flight controller also knows where it is (GPS) and how high
    (barometer). Let go of the sticks and it brakes, then holds its spot and height, leaning into the wind as needed.
-   Right stick = how fast to move (up to 15 m/s), W/S = climb / descend speed (up to 8 m/s up, 4 m/s down), A/D = turn.
+   Right stick = how fast to move (up to 15 m/s), W/S = climb / descend speed (up to 6 m/s up, 4 m/s down), A/D = turn.
    Tilt is limited to 40°. Full W punches the throttle hard for a moment, then eases off as it reaches climb speed.
    M switches to ANGLE mode: still self-levelling, but you hold the height with the throttle and nothing stops the drift. */
 const FM = { pos: true, hold: null, alt: null, ix: 0, iz: 0, ia: 0, homeY: 0 };
 const BAT_LIFE = 1.25;   // battery endurance factor (1 = original)
 document.getElementById('modeTxt')?.parentElement.addEventListener('click', () => setFlightMode(!FM.pos));
+// cameras: locked to the drone (no lag, so it never looks as if the drone is pulled back); only turning is smoothed
+let camYaw = null, camPull = 1;
+function camHeading(dt) { _e.setFromQuaternion(S.q, 'YXZ'); const y = _e.y; if (camYaw === null) camYaw = y;
+  const d = Math.atan2(Math.sin(y - camYaw), Math.cos(y - camYaw)); camYaw += d * (1 - Math.exp(-dt * 7)); return camYaw; }
 function fmReset() { FM.hold = null; FM.alt = null; FM.ix = FM.iz = FM.ia = 0; }
 function setFlightMode(on) { FM.pos = on; fmReset(); if (S.st) S.st.z = 0;
   const t = document.getElementById('modeTxt'); if (t) t.textContent = on ? 'POSITION' : 'ANGLE';
@@ -3071,13 +3075,13 @@ function posCtl(dt, yaw) {
   if (moving) { FM.hold = null; vx = 15 * (_rc.p * fx + _rc.r * rx); vz = 15 * (_rc.p * fz + _rc.r * rz); }
   else { if (!FM.hold && Math.hypot(S.v.x, S.v.z) < 0.4) FM.hold = S.p.clone().addScaledVector(S.v, 1 / 2.2).setY(0);   // nearly stopped: lock the spot where it will come to rest
     if (FM.hold) { vx = clamp(1.2 * (FM.hold.x - S.p.x), -3, 3); vz = clamp(1.2 * (FM.hold.z - S.p.z), -3, 3); } }
-  if (climbing) { FM.alt = null; vy = sz > 0 ? 8 * sz : 4 * sz; if (sz < 0 && agl < 3) vy = Math.max(vy, -0.8 - 0.75 * agl); }   // slows down to land
+  if (climbing) { FM.alt = null; vy = sz > 0 ? 6 * sz : 4 * sz; if (sz < 0 && agl < 3) vy = Math.max(vy, -0.8 - 0.75 * agl); }   // slows down to land
   else { if (FM.alt === null && Math.abs(S.v.y) < 0.3) FM.alt = S.p.y + S.v.y / 5;   // stopped climbing: lock the height where it comes to rest
     if (FM.alt !== null) vy = clamp(1.5 * (FM.alt - S.p.y), -2, 2); }
   const ex = vx - S.v.x, ez = vz - S.v.z, ey = vy - S.v.y;
-  if (!moving) { FM.ix = clamp(FM.ix + 0.8 * ex * dt, -4, 4); FM.iz = clamp(FM.iz + 0.8 * ez * dt, -4, 4); }   // wind trim, learned while holding
-  if (!climbing) FM.ia = clamp(FM.ia + 1.2 * ey * dt, -3, 3);
-  let ax = 2.2 * ex + FM.ix + kd * S.v.x, az = 2.2 * ez + FM.iz + kd * S.v.z; const up = clamp(G + 5 * ey + FM.ia + kd * S.v.y, 2, 4 * G);
+  if (FM.hold) { FM.ix = clamp(FM.ix + 0.8 * ex * dt, -4, 4); FM.iz = clamp(FM.iz + 0.8 * ez * dt, -4, 4); }   // wind trim, learned only once it has stopped and is holding
+  if (FM.alt !== null) FM.ia = clamp(FM.ia + 1.2 * ey * dt, -3, 3);
+  let ax = 2.2 * ex + FM.ix + kd * S.v.x, az = 2.2 * ez + FM.iz + kd * S.v.z; const up = clamp(G + 5 * ey + FM.ia + kd * S.v.y, 0.4 * G, 3 * G);   // never below 40 % of hover thrust, so stopping a climb can't make it lurch
   const lim = up * Math.tan(0.70), ah = Math.hypot(ax, az); if (ah > lim) { ax *= lim / ah; az *= lim / ah; }
   const vf = S.soc > 0 ? (S.volt / 25.2) ** 2 : 0.15;
   S.thr = clamp(Math.sqrt(MASS * Math.hypot(ax, up, az) / (4 * FMAX * vf)), 0, 1); _rc.t = S.thr;
@@ -3251,14 +3255,14 @@ function step(dt) {
   S.p.x = clamp(S.p.x, -ENV.half + 20, ENV.half - 20); S.p.z = clamp(S.p.z, -ENV.half + 20, ENV.half - 20);
 }
 
-function resetFlight() { fmReset(); const g = groundAt(0, 0); S.p.set(0, g + FOOT, 0); S.v.set(0, 0, 0); S.q.identity(); S.w.set(0, 0, 0); S.thr = 0; S.om.fill(0); S.soc = 1; S.volt = 25.2; S.crashed = false; S.st = { r: 0, p: 0, y: 0, z: 0 }; FM.homeY = S.p.y; resetRealism();
+function resetFlight() { fmReset(); camYaw = null; camPull = 1; const g = groundAt(0, 0); S.p.set(0, g + FOOT, 0); S.v.set(0, 0, 0); S.q.identity(); S.w.set(0, 0, 0); S.thr = 0; S.om.fill(0); S.soc = 1; S.volt = 25.2; S.crashed = false; S.st = { r: 0, p: 0, y: 0, z: 0 }; FM.homeY = S.p.y; resetRealism();
   wAge.fill(0); wLife.fill(0); emptyWarned = false; camPos.set(0, g + FOOT + 0.55, 1.7); camLook.copy(S.p);
   showMsg(FM.pos ? 'Position mode · hold W to take off, let go of the sticks and it hovers in place · M for Angle mode'
     : 'Angle mode · hold W to spool up · hover is about ' + Math.round(HOVER * 100) + '% throttle', 4.5); }
 
 // ---------------------------------------------------------------- cameras
 const fpvWorld = V(), camPos = V(), camLook = V(), _v2 = new THREE.Vector2();
-function setCamMode(m) { if (flying && camMode === 'fpv' && m !== 'fpv') { camPos.copy(camera.position); camLook.copy(S.p); } camMode = m; camera.fov = m === 'fpv' ? 90 : 62; if (flying) camera.near = m === 'fpv' ? 0.03 : m === 'sky' ? 0.3 : 0.1; camera.updateProjectionMatrix(); $('camTxt').textContent = m === 'fpv' ? 'FPV' : m === 'sky' ? 'SKY' : 'CHASE'; }
+function setCamMode(m) { camYaw = null; camPull = 1; camMode = m; camera.fov = m === 'fpv' ? 90 : 62; if (flying) camera.near = m === 'fpv' ? 0.03 : m === 'sky' ? 0.3 : 0.1; camera.updateProjectionMatrix(); $('camTxt').textContent = m === 'fpv' ? 'FPV' : m === 'sky' ? 'SKY' : 'CHASE'; }
 const VHIST = []; let vClock = 0;
 function updateCam(dt) {
   vClock += dt; VHIST.push({ t: vClock, p: S.p.clone(), q: S.q.clone() }); while (VHIST.length > 2 && VHIST[1].t <= vClock - 0.25) VHIST.shift();
@@ -3267,19 +3271,20 @@ function updateCam(dt) {
     if (h) { craft.position.copy(h.p); craft.quaternion.copy(h.q); craft.updateMatrixWorld(true); }
     fpvMount.getWorldPosition(camera.position); fpvMount.getWorldQuaternion(camera.quaternion);
     if (h) { craft.position.copy(S.p); craft.quaternion.copy(S.q); craft.updateMatrixWorld(true); } return; }
-  if (camMode === 'sky') { const h = Math.max(0, S.p.y - groundAt(S.p.x, S.p.z, S.p.y)), k = 1 - Math.exp(-dt * 4);
-    _e.setFromQuaternion(S.q, 'YXZ'); const fx = -Math.sin(_e.y), fz = -Math.cos(_e.y), back = 3 + 0.15 * h, upo = 1.5 + 0.1 * h, ahead = 1 + 0.9 * h;
+  if (camMode === 'sky') { const h = Math.max(0, S.p.y - groundAt(S.p.x, S.p.z, S.p.y));
+    const yw = camHeading(dt), fx = -Math.sin(yw), fz = -Math.cos(yw), back = 3 + 0.15 * h, upo = 1.5 + 0.1 * h, ahead = 1 + 0.9 * h;
     const tx = S.p.x - fx * back, ty = S.p.y + upo, tz = S.p.z - fz * back; let f = 1;   // pull in closer if a building is in the way
     for (; f > 0.12; f -= 0.08) { const x = S.p.x + (tx - S.p.x) * f, y = S.p.y + (ty - S.p.y) * f, z = S.p.z + (tz - S.p.z) * f;
       if (!ENV.near(x, z).some(q => x > q.x0 - 0.5 && x < q.x1 + 0.5 && z > q.z0 - 0.5 && z < q.z1 + 0.5 && y > q.y0 - 0.5 && y < q.y1 + 0.5)) break; }
-    camPos.lerp(fpvWorld.set(S.p.x + (tx - S.p.x) * f, S.p.y + (ty - S.p.y) * f, S.p.z + (tz - S.p.z) * f), k); camPos.y = Math.max(camPos.y, groundAt(camPos.x, camPos.z, camPos.y) + 0.3);
-    camera.position.copy(camPos); camLook.lerp(fpvWorld.set(S.p.x + fx * ahead, S.p.y - 0.9 * h, S.p.z + fz * ahead), k); camera.lookAt(camLook); return; }
-  _e.setFromQuaternion(S.q, 'YXZ'); const fx = -Math.sin(_e.y), fz = -Math.cos(_e.y);
+    camPull += (f - camPull) * (f < camPull ? 1 : 1 - Math.exp(-dt * 3));   // pull in at once, ease back out
+    camPos.set(S.p.x + (tx - S.p.x) * camPull, S.p.y + (ty - S.p.y) * camPull, S.p.z + (tz - S.p.z) * camPull); camPos.y = Math.max(camPos.y, groundAt(camPos.x, camPos.z, camPos.y) + 0.3);
+    camera.position.copy(camPos); camLook.set(S.p.x + fx * ahead, S.p.y - 0.9 * h, S.p.z + fz * ahead); camera.lookAt(camLook); return; }
+  const yw = camHeading(dt), fx = -Math.sin(yw), fz = -Math.cos(yw);
   const cd = 0.64 * CHASE_K, ch = 0.21 * CHASE_K;
-  camPos.lerp(fpvWorld.set(S.p.x - fx * cd, S.p.y + ch, S.p.z - fz * cd), 1 - Math.exp(-dt * 6));
+  camPos.set(S.p.x - fx * cd, S.p.y + ch, S.p.z - fz * cd);
   camPos.y = Math.max(camPos.y, groundAt(camPos.x, camPos.z, camPos.y) + 0.14);
   camera.position.copy(camPos);
-  camLook.lerp(fpvWorld.set(S.p.x + fx * 0.45 * CHASE_K, S.p.y + 0.02, S.p.z + fz * 0.45 * CHASE_K), 1 - Math.exp(-dt * 12));
+  camLook.set(S.p.x + fx * 0.45 * CHASE_K, S.p.y + 0.02, S.p.z + fz * 0.45 * CHASE_K);
   camera.lookAt(camLook);
 }
 
@@ -4523,13 +4528,22 @@ const DB = (() => {
      speed (middle = hold height), yaw the turn rate, pitch and roll the speed over the ground. With the sticks centred it
      brakes (tipping back for a moment), levels out and holds its place, so it only moves while you hold a stick. */
   SECTIONS.push((() => {
-    const MID = { thr: 50, yaw: 0, pit: 0, rol: 0 }, HOME = { X: 0, Y: 0, alt: 60, vx: 0, vy: 0, vz: 0, yr: 0, yaw: 0, pitch: 0, roll: 0, pc: 0, rc: 0 };
-    const st = { ...MID }, s = { ...HOME }, held = {}, VMAX = 75, AMAX = 120, TILT = 0.42, SPRING_MS = 350;
+    // camera and motion settings (the site swaps this one line for its own: a still camera, and a box on screen the drone stays inside)
+    const HM = { still: false, cam: 760, phi: 64, camY: 140, turn: 0, vmax: 75, amax: 120, climb: 35, yawRate: 1.6, depth: 1e9, box: null };
+    const MID = { thr: 50, yaw: 0, pit: 0, rol: 0 }, HOME = { X: 0, Y: 0, alt: 55, vx: 0, vy: 0, vz: 0, yr: 0, yaw: 0, pitch: 0, roll: 0, pc: 0, rc: 0 };
+    const st = { ...MID }, s = { ...HOME }, held = {}, TILT = 0.42, SPRING_MS = 350, ALT_MM = 3.2;
+    let maxAlt = 110, minAlt = 0;
+    // with a still camera: the height at which the drone shows at a given height on screen (-1 bottom … 1 top)
+    function altAt(ndcY) { const c = camera.clone(), t = V(0, HM.camY, 0); c.position.setFromSpherical(new THREE.Spherical(HM.cam, rad(HM.phi), rad(HM.turn))).add(t); c.lookAt(t); c.updateMatrixWorld(true);
+      let lo = 0, hi = 800; for (let k = 0; k < 32; k++) { const m = (lo + hi) / 2, q = V(0, FOOT_MM + m * ALT_MM, 0).project(c); if (q.z < 1 && q.y < ndcY) lo = m; else hi = m; } return lo; }
+    // 50 % throttle hovers in the middle of the clear part of the screen; holding full throttle climbs to its top
+    function frame() { if (HM.still && HM.box) { HOME.alt = altAt((HM.box[1] + HM.box[3]) / 2); maxAlt = altAt(HM.box[3]); minAlt = Math.max(0, altAt(HM.box[1])); } else { HOME.alt = 55; maxAlt = 110; minAlt = 0; } }
+    const MID_Y = () => FOOT_MM + 55 * ALT_MM;
     const MIX = [[1, 1, -1], [-1, 1, 1], [1, -1, 1], [-1, -1, -1]];   // the guide's motors, props in: 1 front left CW, 2 front right CCW, 3 back right CW, 4 back left CCW
     const POS = [[-86, 70.7], [86, 70.7], [86, -70.7], [-86, -70.7]], SPIN_OF = [2, 0, 1, 3];   // Mark5 spin[] order: FR, BR, FL, BL
     let out = [.5, .5, .5, .5], gridTex = null, fromPad = false, upHooked = false;
     const fmt = { thr: v => v.toFixed(0) + ' %', yaw: v => (v > 0 ? 'right ' : v < 0 ? 'left ' : '') + Math.abs(v).toFixed(0), pit: v => (v > 0 ? 'forward ' : v < 0 ? 'back ' : '') + Math.abs(v).toFixed(0), rol: v => (v > 0 ? 'right ' : v < 0 ? 'left ' : '') + Math.abs(v).toFixed(0) };
-    const home = () => { Object.assign(st, MID); Object.assign(s, HOME); for (const k in held) delete held[k]; };
+    const home = () => { frame(); Object.assign(st, MID); Object.assign(s, HOME); for (const k in held) delete held[k]; };
     const me = { id: 'sticks', name: 'How it moves', desc: 'The sticks, Mode 2', st, fmt,
       steps: [
         ['Throttle: up and down', 'More throttle speeds all four motors up together, so the drone climbs; less, and it sinks. Let go and the stick springs back to the middle: the drone holds its height.||Try: hold the throttle up, then let go.', {}],
@@ -4538,7 +4552,7 @@ const DB = (() => {
         ['Roll: sideways', 'Roll changes the left and right motors, so the drone tips and slides sideways. Let go and it levels out and stops.||Try: hold roll right, then let go.', {}]],
       apply() { home(); },
       set(kk, v) { if (kk === 'centre') home(); else if (kk === 'real') { flyReal(); return; } else { st[kk] = v; if (held[kk] !== Infinity) held[kk] = performance.now(); } },
-      enter() { home(); craft.visible = true; craft.quaternion.identity(); camGoal = { r: 760, phi: rad(64), y: 140, top: false, follow: true };
+      enter() { camGoal = HM.still ? { r: HM.cam, phi: rad(HM.phi), y: HM.camY, top: false, theta: rad(HM.turn) } : { r: HM.cam, phi: rad(HM.phi), y: HM.camY, top: false, follow: true }; home(); craft.visible = true; craft.quaternion.identity();
         if (!gridTex) { gridTex = canvasTex(256, 256, (c, w, h) => { c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h); c.strokeStyle = 'rgba(17,19,23,.10)'; c.lineWidth = 2; c.strokeRect(0, 0, w, h); c.strokeStyle = 'rgba(17,19,23,.05)'; c.lineWidth = 1; c.beginPath(); c.moveTo(w / 2, 0); c.lineTo(w / 2, h); c.moveTo(0, h / 2); c.lineTo(w, h / 2); c.stroke(); }).tex;
           gridTex.wrapS = gridTex.wrapT = THREE.RepeatWrapping; gridTex.repeat.set(80, 80); }
         floor.material.map = gridTex; floor.material.needsUpdate = true; },
@@ -4548,7 +4562,7 @@ const DB = (() => {
       afterCtl(c) { const r = c.querySelector('#dbRadio'); if (r && !flying) r.appendChild($d('keys'));
         // a slider counts as a held stick while the mouse or finger is down on it
         c.querySelectorAll('input[type=range][data-k]').forEach(el => el.addEventListener('pointerdown', () => (held[el.dataset.k] = Infinity)));
-        if (!upHooked) { upHooked = true; const up = () => { for (const k in held) if (held[k] === Infinity) held[k] = performance.now(); };
+        if (!upHooked) { upHooked = true; const up = () => { for (const k in held) if (held[k] === Infinity) held[k] = 0; };
           addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true); addEventListener('blur', up); } },
       specs() { return [[(s.alt / 50).toFixed(1), 'm', 'height'], [(Math.hypot(s.vx, s.vy) / 60).toFixed(1), 'm/s', 'speed'], [(Math.hypot(s.pitch, s.roll) * 180 / PI).toFixed(0), '°', 'tilt'], [Math.abs(s.yr * 180 / PI).toFixed(0), '°/s', 'turning']]; },
       card() { const sy = Math.sin(s.yaw), cy = Math.cos(s.yaw), fv = s.vx * sy + s.vy * cy, rv = s.vx * cy - s.vy * sy, sp = Math.hypot(s.vx, s.vy);
@@ -4563,33 +4577,41 @@ const DB = (() => {
         // the radio's own sticks can be dragged too
         if (PAD.l.active || PAD.r.active) { if (PAD.l.active) { st.thr = Math.round(PAD.l.thr * 100); st.yaw = Math.round(PAD.l.x * 100); } if (PAD.r.active) { st.rol = Math.round(PAD.r.x * 100); st.pit = Math.round(PAD.r.y * 100); } fromPad = true; }
         else fromPad = false;
-        // any stick you are not holding springs back to the middle (the sliders follow)
-        for (const k in MID) { const h = held[k], busy = fromPad || h === Infinity || now - (h || 0) < SPRING_MS;
+        // any stick you are not holding springs back to the middle (the sliders follow); the drone acts on it as centred at once
+        const eff = {};
+        for (const k in MID) { const h = held[k], busy = fromPad || h === Infinity || now - (h || 0) < SPRING_MS; eff[k] = busy ? st[k] : MID[k];
           if (busy || st[k] === MID[k]) continue;
           st[k] += (MID[k] - st[k]) * Math.min(1, 12 * dt); if (Math.abs(st[k] - MID[k]) < 0.6) st[k] = MID[k];
           const c = $d('dbctl'), r = c && c.querySelector(`input[data-k="${k}"]`), o = c && c.querySelector(`b[data-o="${k}"]`), v = Math.round(st[k]);
           if (r && +r.value !== v) r.value = v; if (o) o.textContent = fmt[k](v); }
-        const yaw = st.yaw / 100, pit = st.pit / 100, rol = st.rol / 100, up = (st.thr - 50) / 50;
+        const yaw = eff.yaw / 100, pit = eff.pit / 100, rol = eff.rol / 100, up = (eff.thr - 50) / 50;
         // turn rate and climb rate ease in and out
-        s.yr += (yaw * 1.6 - s.yr) * Math.min(1, 6 * dt); if (!yaw && Math.abs(s.yr) < 1e-3) s.yr = 0; s.yaw += s.yr * dt;
-        s.vz += (up * 45 - s.vz) * Math.min(1, 5 * dt); s.alt += s.vz * dt; if (s.alt < 0 || s.alt > 110) { s.alt = clamp(s.alt, 0, 110); s.vz = 0; }
+        s.yr += (yaw * HM.yawRate - s.yr) * Math.min(1, 10 * dt); if (!yaw && Math.abs(s.yr) < 1e-3) s.yr = 0; s.yaw += s.yr * dt;
+        s.vz += (up * HM.climb - s.vz) * Math.min(1, 10 * dt); if (!up && Math.abs(s.vz) < 0.5) s.vz = 0;
+        const a0 = s.alt; s.alt += s.vz * dt; if (s.alt < minAlt || s.alt > maxAlt) { s.alt = clamp(s.alt, minAlt, maxAlt); s.vz = 0; }
+        if (HM.box && s.vz) { const qy = V(s.X * 2.2, FOOT_MM + s.alt * ALT_MM, -s.Y * 2.2).project(camera).y;   // stop at the top / bottom of the clear area
+          if ((s.vz > 0 && qy > HM.box[3]) || (s.vz < 0 && qy < HM.box[1])) { s.alt = a0; s.vz = 0; } }
         // pitch / roll ask for a speed over the ground (in the drone's own frame); centred = stop and hold this spot
-        const sy = Math.sin(s.yaw), cy = Math.cos(s.yaw), tf = pit * VMAX, tr = rol * VMAX, tx = tr * cy + tf * sy, ty = -tr * sy + tf * cy;
-        let ax = 2.4 * (tx - s.vx), ay = 2.4 * (ty - s.vy); const am = Math.hypot(ax, ay); if (am > AMAX) { ax *= AMAX / am; ay *= AMAX / am; }
+        const VMAX = HM.vmax, AMAX = HM.amax, sy = Math.sin(s.yaw), cy = Math.cos(s.yaw), tf = pit * VMAX, tr = rol * VMAX, tx = tr * cy + tf * sy, ty = -tr * sy + tf * cy;
+        let ax = 4 * (tx - s.vx), ay = 4 * (ty - s.vy); const am = Math.hypot(ax, ay); if (am > AMAX) { ax *= AMAX / am; ay *= AMAX / am; }
         s.vx += ax * dt; s.vy += ay * dt; if (!tf && !tr && Math.hypot(s.vx, s.vy) < 0.05) s.vx = s.vy = 0;
-        s.X += s.vx * dt; s.Y += s.vy * dt;
+        if (HM.box) { // one axis at a time: a move that would take it out of the clear part of the screen is undone, so it stops at the edge
+          const B = HM.box, out = () => { const q = V(s.X * 2.2, FOOT_MM + s.alt * ALT_MM, -s.Y * 2.2).project(camera); return Math.max(0, B[0] - q.x) + Math.max(0, q.x - B[2]) + Math.max(0, B[1] - q.y) + Math.max(0, q.y - B[3]); };
+          let o = s.X, e = out(); s.X += s.vx * dt; if (out() > e + 1e-6) { s.X = o; s.vx = 0; }
+          o = s.Y; e = out(); s.Y = clamp(s.Y + s.vy * dt, -HM.depth, HM.depth); if (out() > e + 1e-6) { s.Y = o; s.vy = 0; } }
+        else { s.X += s.vx * dt; s.Y += s.vy * dt; }
         // tilt = the push it needs (speeding up, plus holding speed against drag), so it tips back to brake and is level when still
         const D = 0.6 * AMAX / VMAX, fx = ax + D * s.vx, fy = ay + D * s.vy;
         s.pc += (clamp((fx * sy + fy * cy) / AMAX, -1, 1) - s.pc) * Math.min(1, 8 * dt); s.rc += (clamp((fx * cy - fy * sy) / AMAX, -1, 1) - s.rc) * Math.min(1, 8 * dt);
         if (Math.abs(s.pc) < 1e-4) s.pc = 0; if (Math.abs(s.rc) < 1e-4) s.rc = 0;
         s.pitch = s.pc * TILT; s.roll = s.rc * TILT;
-        out = MIX.map(([d, fb, lr]) => clamp(0.5 + 0.2 * s.vz / 45 - fb * s.pc * .25 - lr * s.rc * .25 - d * (s.yr / 1.6) * .25, .05, 1));
+        out = MIX.map(([d, fb, lr]) => clamp(0.5 + 0.2 * s.vz / 35 - fb * s.pc * .25 - lr * s.rc * .25 - d * (s.yr / 1.6) * .25, .05, 1));
         // drone (mm): position on the floor plane, nose = model +y, yaw clockwise from above
-        const X = s.X * 2.2, Y = s.Y * 2.2; craft.position.set(X, FOOT_MM + s.alt * 3.2, -Y);
+        const X = s.X * 2.2, Y = s.Y * 2.2; craft.position.set(X, FOOT_MM + s.alt * ALT_MM, -Y);
         craft.quaternion.setFromEuler(new THREE.Euler(-s.pitch, -s.yaw, -s.roll, 'YXZ'));
         out.forEach((o, i) => { const sp = spin[SPIN_OF[i]]; sp.g.rotation.y += sp.sign * (3 + 30 * o) * dt; sp.pm.opacity = 0.82 * (1 - 0.7 * sm(0.4, 0.8, o)); sp.dm.material.opacity = 0.5 * sm(0.35, 0.8, o); });
         out.forEach((o, i) => { const sp = spin[SPIN_OF[i]], w = sp.mg.getWorldPosition(V(0, 0, 0)).add(V(0, 46, 0)); placeTag('mv' + i, `${i + 1} · ${Math.round(o * 100)}%`, w, 'c'); });
-        controls.target.lerp(V(X, FOOT_MM + s.alt * 3.2, -Y), 1 - Math.exp(-dt * 3));
+        if (!HM.still) controls.target.lerp(V(X, MID_Y(), -Y), 1 - Math.exp(-dt * 3));   // the camera follows across, not up and down, so climbing shows
         // the radio shows the same stick positions
         S.thr = st.thr / 100; S.st.y = -yaw; S.st.p = pit; S.st.r = rol; S.st.z = up; drawSticks(); drawHorizon(s.pitch, s.roll); } };
     function flyReal() { leaveSec(); craft.visible = true; window.__dbFly(true); }
