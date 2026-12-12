@@ -4504,43 +4504,71 @@ const DB = (() => {
     return me; })());
 
   // ---------- 6. How it moves (sticks, Mode 2) on the Mark5
+  /* Flies like a DJI drone in Position mode: every stick springs back to the middle when you let go. Throttle sets the climb
+     speed (middle = hold height), yaw the turn rate, pitch and roll the speed over the ground. With the sticks centred it
+     brakes (tipping back for a moment), levels out and holds its place, so it only moves while you hold a stick. */
   SECTIONS.push((() => {
-    const st = { thr: 50, yaw: 0, pit: 0, rol: 0 }, s = { X: 0, Y: 0, alt: 60, vx: 0, vy: 0, yaw: 0, pitch: 0, roll: 0 };
+    const MID = { thr: 50, yaw: 0, pit: 0, rol: 0 }, HOME = { X: 0, Y: 0, alt: 60, vx: 0, vy: 0, vz: 0, yr: 0, yaw: 0, pitch: 0, roll: 0, pc: 0, rc: 0 };
+    const st = { ...MID }, s = { ...HOME }, held = {}, VMAX = 75, AMAX = 120, TILT = 0.42, SPRING_MS = 350;
     const MIX = [[1, 1, -1], [-1, 1, 1], [1, -1, 1], [-1, -1, -1]];   // the guide's motors, props in: 1 front left CW, 2 front right CCW, 3 back right CW, 4 back left CCW
     const POS = [[-86, 70.7], [86, 70.7], [86, -70.7], [-86, -70.7]], SPIN_OF = [2, 0, 1, 3];   // Mark5 spin[] order: FR, BR, FL, BL
-    let out = [.5, .5, .5, .5], gridTex = null, fromPad = false;
+    let out = [.5, .5, .5, .5], gridTex = null, fromPad = false, upHooked = false;
     const fmt = { thr: v => v.toFixed(0) + ' %', yaw: v => (v > 0 ? 'right ' : v < 0 ? 'left ' : '') + Math.abs(v).toFixed(0), pit: v => (v > 0 ? 'forward ' : v < 0 ? 'back ' : '') + Math.abs(v).toFixed(0), rol: v => (v > 0 ? 'right ' : v < 0 ? 'left ' : '') + Math.abs(v).toFixed(0) };
+    const home = () => { Object.assign(st, MID); Object.assign(s, HOME); for (const k in held) delete held[k]; };
     const me = { id: 'sticks', name: 'How it moves', desc: 'The sticks, Mode 2', st, fmt,
       steps: [
-        ['Throttle: up and down', 'More throttle speeds all four motors up together, so the drone climbs.||Try: throttle to 70 %.', { thr: 70, yaw: 0, pit: 0, rol: 0 }],
-        ['Yaw: turn on the spot', 'Yaw speeds up one diagonal pair and slows the other, so the drone turns without moving.||Try: yaw right.', { thr: 50, yaw: 60, pit: 0, rol: 0 }],
-        ['Pitch: forward and back', 'Pitch speeds up the back motors, tipping the nose down. Tipped, the lift points a little forward and pushes the drone along.||Try: pitch forward, then add some yaw.', { thr: 50, yaw: 0, pit: 60, rol: 0 }],
-        ['Roll: sideways', 'Roll changes the left and right motors, so the drone tips and slides sideways.||Try: roll right.', { thr: 50, yaw: 0, pit: 0, rol: 60 }]],
-      apply(p) { Object.assign(st, p); Object.assign(s, { X: 0, Y: 0, alt: 60, vx: 0, vy: 0, yaw: 0, pitch: 0, roll: 0 }); },
-      set(kk, v) { if (kk === 'centre') Object.assign(st, { thr: 50, yaw: 0, pit: 0, rol: 0 }); else if (kk === 'real') { flyReal(); return; } else st[kk] = v; },
-      enter() { craft.visible = true; craft.quaternion.identity(); camGoal = { r: 760, phi: rad(64), y: 140, top: false, follow: true };
+        ['Throttle: up and down', 'More throttle speeds all four motors up together, so the drone climbs; less, and it sinks. Let go and the stick springs back to the middle: the drone holds its height.||Try: hold the throttle up, then let go.', {}],
+        ['Yaw: turn on the spot', 'Yaw speeds up one diagonal pair and slows the other, so the drone turns without moving. It turns only while you hold the stick.||Try: hold yaw right, then let go.', {}],
+        ['Pitch: forward and back', 'Pitch speeds up the back motors, tipping the nose down. Tipped, the lift points a little forward and pushes the drone along. Let go and it tips back to brake, then hovers in place.||Try: hold pitch forward, then let go and watch it stop.', {}],
+        ['Roll: sideways', 'Roll changes the left and right motors, so the drone tips and slides sideways. Let go and it levels out and stops.||Try: hold roll right, then let go.', {}]],
+      apply() { home(); },
+      set(kk, v) { if (kk === 'centre') home(); else if (kk === 'real') { flyReal(); return; } else { st[kk] = v; if (held[kk] !== Infinity) held[kk] = performance.now(); } },
+      enter() { home(); craft.visible = true; craft.quaternion.identity(); camGoal = { r: 760, phi: rad(64), y: 140, top: false, follow: true };
         if (!gridTex) { gridTex = canvasTex(256, 256, (c, w, h) => { c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h); c.strokeStyle = 'rgba(17,19,23,.10)'; c.lineWidth = 2; c.strokeRect(0, 0, w, h); c.strokeStyle = 'rgba(17,19,23,.05)'; c.lineWidth = 1; c.beginPath(); c.moveTo(w / 2, 0); c.lineTo(w / 2, h); c.moveTo(0, h / 2); c.lineTo(w, h / 2); c.stroke(); }).tex;
           gridTex.wrapS = gridTex.wrapT = THREE.RepeatWrapping; gridTex.repeat.set(80, 80); }
         floor.material.map = gridTex; floor.material.needsUpdate = true; },
       leave() { craft.visible = false; craft.position.set(0, FOOT_MM, 0); craft.quaternion.identity(); floor.material.map = null; floor.material.needsUpdate = true; floor.position.set(0, 0, 0); if (!flying) document.body.appendChild($d('keys')); },
       ctl: () => `<div class="radio" id="dbRadio"></div><div class="hz"><canvas id="dbHorizon" width="300" height="300"></canvas><div id="dbHzTxt">level</div></div><div style="display:grid;gap:6px">${slider('thr', 'throttle', st.thr, 0, 100, 1, fmt.thr)}${slider('yaw', 'yaw', st.yaw, -100, 100, 1, fmt.yaw)}${slider('pit', 'pitch', st.pit, -100, 100, 1, fmt.pit)}${slider('rol', 'roll', st.rol, -100, 100, 1, fmt.rol)}
-        <div class="pills" style="justify-self:start"><button data-k="centre" data-v="1">Centre sticks</button><button data-k="real" data-v="1">Fly it for real →</button></div></div>`,
-      afterCtl(c) { const r = c.querySelector('#dbRadio'); if (r && !flying) r.appendChild($d('keys')); },
-      specs() { const up = (st.thr - 50) / 50; return [[(s.alt / 50).toFixed(1), 'm', 'height'], [(Math.hypot(s.vx, s.vy) / 60).toFixed(1), 'm/s', 'speed'], [(Math.hypot(s.pitch, s.roll) * 180 / PI).toFixed(0), '°', 'tilt'], [Math.abs(st.yaw / 100 * 1.6 * 180 / PI).toFixed(0), '°/s', 'turning']]; },
-      card() { const up = (st.thr - 50) / 50, yaw = st.yaw / 100, pit = st.pit / 100, rol = st.rol / 100;
-        const what = [Math.abs(up) > .05 ? (up > 0 ? 'climbing' : 'sinking') : 'holding height', Math.abs(yaw) > .05 ? `turning ${yaw > 0 ? 'right' : 'left'}` : '', Math.abs(pit) > .05 ? `flying ${pit > 0 ? 'forward' : 'backward'}` : '', Math.abs(rol) > .05 ? `sliding ${rol > 0 ? 'right' : 'left'}` : ''].filter(Boolean).join(', ');
+        <div class="pills" style="justify-self:start"><button data-k="centre" data-v="1">Reset drone</button><button data-k="real" data-v="1">Fly it for real →</button></div></div>`,
+      afterCtl(c) { const r = c.querySelector('#dbRadio'); if (r && !flying) r.appendChild($d('keys'));
+        // a slider counts as a held stick while the mouse or finger is down on it
+        c.querySelectorAll('input[type=range][data-k]').forEach(el => el.addEventListener('pointerdown', () => (held[el.dataset.k] = Infinity)));
+        if (!upHooked) { upHooked = true; const up = () => { for (const k in held) if (held[k] === Infinity) held[k] = performance.now(); };
+          addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true); addEventListener('blur', up); } },
+      specs() { return [[(s.alt / 50).toFixed(1), 'm', 'height'], [(Math.hypot(s.vx, s.vy) / 60).toFixed(1), 'm/s', 'speed'], [(Math.hypot(s.pitch, s.roll) * 180 / PI).toFixed(0), '°', 'tilt'], [Math.abs(s.yr * 180 / PI).toFixed(0), '°/s', 'turning']]; },
+      card() { const sy = Math.sin(s.yaw), cy = Math.cos(s.yaw), fv = s.vx * sy + s.vy * cy, rv = s.vx * cy - s.vy * sy, sp = Math.hypot(s.vx, s.vy);
+        const sticks = Math.abs(st.pit) > 2 || Math.abs(st.rol) > 2, braking = !sticks && sp > 3;
+        let what = [s.vz > 2 ? 'climbing' : s.vz < -2 ? 'sinking' : '', Math.abs(s.yr) > 0.05 ? `turning ${s.yr > 0 ? 'right' : 'left'}` : '',
+          braking ? 'braking to a stop' : Math.abs(fv) > 3 ? `flying ${fv > 0 ? 'forward' : 'backward'}` : '', !braking && Math.abs(rv) > 3 ? `sliding ${rv > 0 ? 'right' : 'left'}` : ''].filter(Boolean).join(', ');
+        if (!what) what = 'hovering in place, holding its height and position';
         return `<b class="h">Motor speeds (props in)</b>` + ['1 front left · CW', '2 front right · CCW', '3 back right · CW', '4 back left · CCW'].map((n, i) => `<div class="kv"><span>${n}</span><b>${Math.round(out[i] * 100)} %</b></div>`).join('') +
-          `<div class="verdict">${what.charAt(0).toUpperCase() + what.slice(1)}.</div><p class="note">Throttle 50 % hovers in this model. On a real drone hover throttle depends on weight and props (see Lift vs weight), and the throttle stick does not spring back to the middle.</p>`; }, liveCard: true,
+          `<div class="verdict">${what.charAt(0).toUpperCase() + what.slice(1)}.</div><p class="note">Like a DJI drone in Position mode: the sticks spring back to the middle when you let go, and it stops and holds its place. On an FPV radio the throttle stick stays where you leave it, and the pilot holds the height.</p>`; }, liveCard: true,
       tick(dt, t) {
-        // the radio's own sticks can be dragged too (right stick and yaw spring back, throttle stays)
+        const now = performance.now();
+        // the radio's own sticks can be dragged too
         if (PAD.l.active || PAD.r.active) { if (PAD.l.active) { st.thr = Math.round(PAD.l.thr * 100); st.yaw = Math.round(PAD.l.x * 100); } if (PAD.r.active) { st.rol = Math.round(PAD.r.x * 100); st.pit = Math.round(PAD.r.y * 100); } fromPad = true; }
-        else if (fromPad) { st.yaw = 0; st.pit = 0; st.rol = 0; fromPad = false; }
-        const thr = st.thr, yaw = st.yaw / 100, pit = st.pit / 100, rol = st.rol / 100, up = (thr - 50) / 50;
-        s.yaw += yaw * 1.6 * dt; s.pitch += (pit * .45 - s.pitch) * Math.min(1, 4 * dt); s.roll += (rol * .45 - s.roll) * Math.min(1, 4 * dt);
-        const fwd = Math.sin(s.pitch) * 170, right = Math.sin(s.roll) * 170;
-        s.vx += (right * Math.cos(s.yaw) + fwd * Math.sin(s.yaw) - s.vx) * Math.min(1, 1.4 * dt); s.vy += (-right * Math.sin(s.yaw) + fwd * Math.cos(s.yaw) - s.vy) * Math.min(1, 1.4 * dt);
-        s.X += s.vx * dt; s.Y += s.vy * dt; s.alt = clamp(s.alt + up * 45 * dt, 0, 110);
-        out = MIX.map(([d, fb, lr]) => clamp(thr / 100 - fb * pit * .25 - lr * rol * .25 - d * yaw * .25, .05, 1));
+        else fromPad = false;
+        // any stick you are not holding springs back to the middle (the sliders follow)
+        for (const k in MID) { const h = held[k], busy = fromPad || h === Infinity || now - (h || 0) < SPRING_MS;
+          if (busy || st[k] === MID[k]) continue;
+          st[k] += (MID[k] - st[k]) * Math.min(1, 12 * dt); if (Math.abs(st[k] - MID[k]) < 0.6) st[k] = MID[k];
+          const c = $d('dbctl'), r = c && c.querySelector(`input[data-k="${k}"]`), o = c && c.querySelector(`b[data-o="${k}"]`), v = Math.round(st[k]);
+          if (r && +r.value !== v) r.value = v; if (o) o.textContent = fmt[k](v); }
+        const yaw = st.yaw / 100, pit = st.pit / 100, rol = st.rol / 100, up = (st.thr - 50) / 50;
+        // turn rate and climb rate ease in and out
+        s.yr += (yaw * 1.6 - s.yr) * Math.min(1, 6 * dt); if (!yaw && Math.abs(s.yr) < 1e-3) s.yr = 0; s.yaw += s.yr * dt;
+        s.vz += (up * 45 - s.vz) * Math.min(1, 5 * dt); s.alt += s.vz * dt; if (s.alt < 0 || s.alt > 110) { s.alt = clamp(s.alt, 0, 110); s.vz = 0; }
+        // pitch / roll ask for a speed over the ground (in the drone's own frame); centred = stop and hold this spot
+        const sy = Math.sin(s.yaw), cy = Math.cos(s.yaw), tf = pit * VMAX, tr = rol * VMAX, tx = tr * cy + tf * sy, ty = -tr * sy + tf * cy;
+        let ax = 2.4 * (tx - s.vx), ay = 2.4 * (ty - s.vy); const am = Math.hypot(ax, ay); if (am > AMAX) { ax *= AMAX / am; ay *= AMAX / am; }
+        s.vx += ax * dt; s.vy += ay * dt; if (!tf && !tr && Math.hypot(s.vx, s.vy) < 0.05) s.vx = s.vy = 0;
+        s.X += s.vx * dt; s.Y += s.vy * dt;
+        // tilt = the push it needs (speeding up, plus holding speed against drag), so it tips back to brake and is level when still
+        const D = 0.6 * AMAX / VMAX, fx = ax + D * s.vx, fy = ay + D * s.vy;
+        s.pc += (clamp((fx * sy + fy * cy) / AMAX, -1, 1) - s.pc) * Math.min(1, 8 * dt); s.rc += (clamp((fx * cy - fy * sy) / AMAX, -1, 1) - s.rc) * Math.min(1, 8 * dt);
+        if (Math.abs(s.pc) < 1e-4) s.pc = 0; if (Math.abs(s.rc) < 1e-4) s.rc = 0;
+        s.pitch = s.pc * TILT; s.roll = s.rc * TILT;
+        out = MIX.map(([d, fb, lr]) => clamp(0.5 + 0.2 * s.vz / 45 - fb * s.pc * .25 - lr * s.rc * .25 - d * (s.yr / 1.6) * .25, .05, 1));
         // drone (mm): position on the floor plane, nose = model +y, yaw clockwise from above
         const X = s.X * 2.2, Y = s.Y * 2.2; craft.position.set(X, FOOT_MM + s.alt * 3.2, -Y);
         craft.quaternion.setFromEuler(new THREE.Euler(-s.pitch, -s.yaw, -s.roll, 'YXZ'));
@@ -4548,7 +4576,7 @@ const DB = (() => {
         out.forEach((o, i) => { const sp = spin[SPIN_OF[i]], w = sp.mg.getWorldPosition(V(0, 0, 0)).add(V(0, 46, 0)); placeTag('mv' + i, `${i + 1} · ${Math.round(o * 100)}%`, w, 'c'); });
         controls.target.lerp(V(X, FOOT_MM + s.alt * 3.2, -Y), 1 - Math.exp(-dt * 3));
         // the radio shows the same stick positions
-        S.thr = thr / 100; S.st.y = -yaw; S.st.p = pit; S.st.r = rol; drawSticks(); drawHorizon(s.pitch, s.roll); } };
+        S.thr = st.thr / 100; S.st.y = -yaw; S.st.p = pit; S.st.r = rol; S.st.z = up; drawSticks(); drawHorizon(s.pitch, s.roll); } };
     function flyReal() { leaveSec(); craft.visible = true; window.__dbFly(true); }
     // level horizon: an attitude indicator. Sky and ground move with the drone (nose down → horizon rises, roll right → horizon tilts left);
     // the orange aircraft marker and the roll scale stay fixed, like the instrument in a cockpit or an FPV goggle OSD.
