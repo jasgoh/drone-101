@@ -63,7 +63,8 @@
   #fhud .wnd { display: flex; align-items: center; gap: 6px; }
   #fhud .wnd svg { width: 20px; height: 20px; display: block; }
   #fhud .real b { font-size: 15px; padding-top: 4px; }
-  @media (max-width: 700px) { #fhud { gap: 10px; padding: 8px 10px; } #fhud .mot, #fhud .cam, #fhud .real { display: none; } #fhud .cell { min-width: 44px; } #fhud .batbox { width: 64px; } #fhud b { font-size: 19px; } #fhud span { font-size: 10px; } }
+  #fhud .mode b { font-size: 15px; padding-top: 4px; } #fhud .mode { cursor: pointer; pointer-events: auto; }
+  @media (max-width: 700px) { #fhud { gap: 10px; padding: 8px 10px; } #fhud .mot, #fhud .cam, #fhud .real, #fhud .mode { display: none; } #fhud .cell { min-width: 44px; } #fhud .batbox { width: 64px; } #fhud b { font-size: 19px; } #fhud span { font-size: 10px; } }
   @media (max-width: 420px) { #fhud .wind { display: none; } }
   #envs { display: none; gap: 0; }
   body.flying #envs { display: inline-flex; }
@@ -286,7 +287,7 @@
 <div id="xlabels"><svg></svg></div>
 <div id="views"><button data-view="show" class="on">Showcase</button><button data-view="xray">X-Ray</button></div>
 <div id="legend"></div>
-<div id="keys"><canvas id="sticks"></canvas><div class="kh"><b>W/S</b> throttle · <b>A/D</b> yaw · <b>↑↓←→</b> pitch &amp; roll<br><b>C</b> camera · <b>E</b> world · <b>R</b> reset &amp; repair · <b>Esc</b> exit<br><b>V</b> wind · <b>N</b> real / ideal sensors<br>or drag the sticks with mouse / finger</div></div>
+<div id="keys"><canvas id="sticks"></canvas><div class="kh"><b>W/S</b> up / down · <b>A/D</b> turn · <b>↑↓←→</b> fly<br><b>C</b> camera · <b>E</b> world · <b>R</b> reset &amp; repair · <b>Esc</b> exit<br><b>V</b> wind · <b>N</b> real / ideal sensors · <b>M</b> flight mode<br>or drag the sticks with mouse / finger</div></div>
 <div id="msg"></div>
 <div id="fhud">
   <div class="cell"><b id="spd">0</b><span>KM/H</span></div>
@@ -296,6 +297,7 @@
   <div class="cell dmg"><b id="dmg">0%</b><span id="dmgTxt">DAMAGE · OK</span><div class="tbar dbar"><i id="dmgBar"></i></div></div>
   <div class="cell mot"><div class="mbars"><i></i><i></i><i></i><i></i></div><span>FL FR BL BR</span></div>
   <div class="cell wind"><div class="wnd"><svg viewBox="-10 -10 20 20"><path id="windArr" d="M0 -9 L6 5 L0 2 L-6 5Z" fill="#dfe5ec"/></svg><b id="wndTxt">0</b></div><span id="wndLbl">WIND M/S · V</span></div>
+  <div class="cell mode"><b id="modeTxt">POSITION</b><span>M: MODE</span></div>
   <div class="cell real"><b id="realTxt">REAL</b><span>N: SENSORS</span></div>
   <div class="cell cam"><b id="camTxt">CHASE</b><span>C SWITCHES</span></div>
 </div>
@@ -3042,6 +3044,36 @@ let HOVER = Math.sqrt(MASS * G / (4 * FMAX));
 const S = { p: V(), v: V(), q: new THREE.Quaternion(), w: V(), thr: 0, st: { r: 0, p: 0, y: 0 }, om: [0, 0, 0, 0], soc: 1, volt: 25.2, amps: 0, Ft: 0, crashed: false, washAcc: 0 };
 const _qd = new THREE.Quaternion(), _qe = new THREE.Quaternion(), _qt = new THREE.Quaternion(), _qw = new THREE.Quaternion(), _lvl = new THREE.Quaternion(), _e = new THREE.Euler(), _u = V();
 const K = {};
+/* POSITION MODE (the default, like a DJI drone's P mode): the flight controller also knows where it is (GPS) and how high
+   (barometer). Let go of the sticks and it brakes, then holds its spot and height, leaning into the wind as needed.
+   Right stick = how fast to move (up to 10 m/s), W/S = climb / descend speed, A/D = turn. Tilt is limited to about 32°.
+   M switches to ANGLE mode: still self-levelling, but you hold the height with the throttle and nothing stops the drift. */
+const FM = { pos: true, hold: null, alt: null, ix: 0, iz: 0, ia: 0 };
+const BAT_LIFE = 1.25;   // battery endurance factor (1 = original)
+document.getElementById('modeTxt')?.parentElement.addEventListener('click', () => setFlightMode(!FM.pos));
+function fmReset() { FM.hold = null; FM.alt = null; FM.ix = FM.iz = FM.ia = 0; }
+function setFlightMode(on) { FM.pos = on; fmReset(); if (S.st) S.st.z = 0;
+  const t = document.getElementById('modeTxt'); if (t) t.textContent = on ? 'POSITION' : 'ANGLE';
+  showMsg(on ? 'Position mode: let go of the sticks and it holds its spot and height · W/S up and down'
+             : 'Angle mode: self-levelling only · W/S is the throttle and nothing stops the drift', 3.5); }
+// outer loops: stick → wanted velocity → wanted acceleration → tilt and total thrust
+function posCtl(dt, yaw) {
+  const agl = S.p.y - FOOT - groundAt(S.p.x, S.p.z, S.p.y), sz = _rc.z || 0;
+  if (agl < 0.03 && sz < 0.15 && S.v.y <= 0.05) { fmReset(); S.thr = 0; _rc.t = 0; return [0, 0]; }   // on the ground: motors idle until you climb
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+  let vx = 0, vz = 0, vy = 0;
+  if (Math.abs(_rc.p) > 0.05 || Math.abs(_rc.r) > 0.05) { FM.hold = null; vx = 10 * (_rc.p * fx + _rc.r * rx); vz = 10 * (_rc.p * fz + _rc.r * rz); }
+  else { if (!FM.hold && Math.hypot(S.v.x, S.v.z) < 0.8) FM.hold = S.p.clone();   // braked: lock this spot
+    if (FM.hold) { vx = clamp(1.2 * (FM.hold.x - S.p.x), -3, 3); vz = clamp(1.2 * (FM.hold.z - S.p.z), -3, 3); } }
+  if (Math.abs(sz) > 0.08) { FM.alt = null; vy = sz > 0 ? 4 * sz : 3 * sz; if (sz < 0 && agl < 3) vy = Math.max(vy, -0.8 - 0.75 * agl); }   // slows down to land
+  else { if (FM.alt === null) FM.alt = S.p.y; vy = clamp(1.5 * (FM.alt - S.p.y), -2, 2); }
+  const ex = vx - S.v.x, ez = vz - S.v.z, ey = vy - S.v.y;
+  FM.ix = clamp(FM.ix + 0.8 * ex * dt, -4, 4); FM.iz = clamp(FM.iz + 0.8 * ez * dt, -4, 4); FM.ia = clamp(FM.ia + 1.2 * ey * dt, -4, 4);   // trims out wind and drag
+  let ax = 2.2 * ex + FM.ix, az = 2.2 * ez + FM.iz; const up = Math.max(2, G + 3 * ey + FM.ia);
+  const lim = up * Math.tan(0.56), ah = Math.hypot(ax, az); if (ah > lim) { ax *= lim / ah; az *= lim / ah; }
+  const vf = S.soc > 0 ? (S.volt / 25.2) ** 2 : 0.15;
+  S.thr = clamp(Math.sqrt(MASS * Math.hypot(ax, up, az) / (4 * FMAX * vf)), 0, 1); _rc.t = S.thr;
+  return [-Math.atan2(ax * fx + az * fz, up), -Math.atan2(ax * rx + az * rz, up)]; }
 let CHASE_K = 1, flying = false, camMode = 'chase', studioCam = null, emptyWarned = false;
 
 /* ================================================================ REALISM: damage, wind, sensor noise, latency
@@ -3135,21 +3167,25 @@ function step(dt) {
   S.st.r += ((PAD.r.active ? PAD.r.x : (K.ArrowRight ? 1 : 0) - (K.ArrowLeft ? 1 : 0)) - S.st.r) * ks;
   S.st.p += ((PAD.r.active ? PAD.r.y : (K.ArrowUp ? 1 : 0) - (K.ArrowDown ? 1 : 0)) - S.st.p) * ks;
   S.st.y += ((PAD.l.active ? -PAD.l.x : (K.KeyA ? 1 : 0) - (K.KeyD ? 1 : 0)) - S.st.y) * ks;
+  S.st.z = (S.st.z || 0) + ((PAD.l.active ? PAD.l.thr * 2 - 1 : (K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0)) - (S.st.z || 0)) * ks;   // Position mode: climb stick, springs to centre
+  if (!FM.pos) {
   if (PAD.l.active) S.thr += (PAD.l.thr - S.thr) * (1 - Math.exp(-dt / 0.05));
   if (K.KeyW) S.thr = Math.min(1, S.thr + 0.5 * dt);
-  if (K.KeyS) S.thr = Math.max(0, S.thr - 0.7 * dt);
+  if (K.KeyS) S.thr = Math.max(0, S.thr - 0.7 * dt); }
   S.dt = dt;
   // radio link latency: the controller acts on stick positions from ~12 ms ago
-  RCBUF.push([S.thr, S.st.r, S.st.p, S.st.y]); const lag = REAL.on ? Math.round(REAL.rc / dt) : 0; while (RCBUF.length > lag + 1) RCBUF.shift();
-  [_rc.t, _rc.r, _rc.p, _rc.y] = RCBUF[0];
+  RCBUF.push([S.thr, S.st.r, S.st.p, S.st.y, S.st.z || 0]); const lag = REAL.on ? Math.round(REAL.rc / dt) : 0; while (RCBUF.length > lag + 1) RCBUF.shift();
+  [_rc.t, _rc.r, _rc.p, _rc.y, _rc.z] = RCBUF[0];
   windStep(dt); sensorStep(dt);
 
   // attitude loop → wanted body rates → torques (from the estimated attitude and the filtered gyro, not the truth)
   _e.setFromQuaternion(EST.q, 'YXZ'); const yaw = _e.y;
-  _qd.setFromEuler(_e.set(-_rc.p * MAXTILT, yaw, -_rc.r * MAXTILT, 'YXZ'));
+  let tP = -_rc.p * MAXTILT, tR = -_rc.r * MAXTILT;
+  if (FM.pos && !S.crashed) [tP, tR] = posCtl(dt, yaw);
+  _qd.setFromEuler(_e.set(tP, yaw, tR, 'YXZ'));
   _qe.copy(EST.q).invert().multiply(_qd); if (_qe.w < 0) _qe.set(-_qe.x, -_qe.y, -_qe.z, -_qe.w);
   const sn = Math.hypot(_qe.x, _qe.y, _qe.z), kk = sn > 1e-7 ? 2 * Math.atan2(sn, _qe.w) / sn : 2;
-  const wdx = clamp(7 * _qe.x * kk, -12, 12), wdz = clamp(7 * _qe.z * kk, -12, 12), wdy = _rc.y * 3.5;
+  const wdx = clamp(7 * _qe.x * kk, -12, 12), wdz = clamp(7 * _qe.z * kk, -12, 12), wdy = _rc.y * (FM.pos ? 2 : 3.5);
   const tx = IX * 28 * (wdx - EST.g.x), ty = IY * 14 * (wdy - EST.g.y), tz = IZ * 28 * (wdz - EST.g.z);
 
   // mixer + motors
@@ -3165,7 +3201,7 @@ function step(dt) {
     amps += IK * Math.pow(S.om[i] / WMAX, 2.5); }
   if (DMG.frame > 0) { ax += 0.05 * DMG.bend.x * Ft; az += 0.05 * DMG.bend.z * Ft; ay += 0.012 * (DMG.bend.x - DMG.bend.z) * Ft; }   // bent arms: motors no longer point straight up
   S.Ft = Ft; S.amps = amps;
-  S.soc = Math.max(0, S.soc - amps * dt / (CAP * 3600));
+  S.soc = Math.max(0, S.soc - amps * dt / (CAP * BAT_LIFE * 3600));
   S.volt = 6 * (3.45 + 0.75 * Math.pow(S.soc, 0.8)) - amps * 0.012;
 
   // translation: thrust along body up, gravity, air drag
@@ -3207,9 +3243,10 @@ function step(dt) {
   S.p.x = clamp(S.p.x, -ENV.half + 20, ENV.half - 20); S.p.z = clamp(S.p.z, -ENV.half + 20, ENV.half - 20);
 }
 
-function resetFlight() { const g = groundAt(0, 0); S.p.set(0, g + FOOT, 0); S.v.set(0, 0, 0); S.q.identity(); S.w.set(0, 0, 0); S.thr = 0; S.om.fill(0); S.soc = 1; S.volt = 25.2; S.crashed = false; S.st = { r: 0, p: 0, y: 0 }; resetRealism();
+function resetFlight() { fmReset(); const g = groundAt(0, 0); S.p.set(0, g + FOOT, 0); S.v.set(0, 0, 0); S.q.identity(); S.w.set(0, 0, 0); S.thr = 0; S.om.fill(0); S.soc = 1; S.volt = 25.2; S.crashed = false; S.st = { r: 0, p: 0, y: 0, z: 0 }; resetRealism();
   wAge.fill(0); wLife.fill(0); emptyWarned = false; camPos.set(0, g + FOOT + 0.55, 1.7); camLook.copy(S.p);
-  showMsg('Hold W to spool up · hover is about ' + Math.round(HOVER * 100) + '% throttle', 4); }
+  showMsg(FM.pos ? 'Position mode · hold W to take off, let go of the sticks and it hovers in place · M for Angle mode'
+    : 'Angle mode · hold W to spool up · hover is about ' + Math.round(HOVER * 100) + '% throttle', 4.5); }
 
 // ---------------------------------------------------------------- cameras
 const fpvWorld = V(), camPos = V(), camLook = V(), _v2 = new THREE.Vector2();
@@ -3313,7 +3350,7 @@ function radioBody(c) {
   shellPath(c); c.strokeStyle = 'rgba(160,168,180,0.9)'; c.lineWidth = 4; c.stroke();
   [[196, 548], [1064, 548], [214, 1112], [1046, 1112], [520, 1092], [740, 1092]].forEach(([x, y]) => phillips(c, x, y, 11));
   // shoulder switches: SA (arm), SB (camera), SC (world), SD (3-pos)
-  [[250, 'SA', S.thr > 0.02 && !S.crashed ? -1 : 1], [372, 'SB', camMode === 'fpv' ? -1 : 1], [888, 'SC', ENV && ENV.name === 'city' ? -1 : 1], [1010, 'SD', 0]].forEach(([x, t, pos]) => toggleSw(c, x, 446, pos, t));
+  [[250, 'SA', S.thr > 0.02 && !S.crashed ? -1 : 1], [372, 'SB', camMode === 'fpv' ? -1 : 1], [888, 'SC', ENV && ENV.name === 'city' ? -1 : 1], [1010, 'SD', FM.pos ? -1 : 1]].forEach(([x, t, pos]) => toggleSw(c, x, 446, pos, t));
 }
 function phillips(c, x, y, r) { c.fillStyle = 'rgba(150,156,166,0.7)'; c.beginPath(); c.arc(x, y, r + 3, 0, TAU); c.fill();
   const g = c.createRadialGradient(x - 3, y - 3, 1, x, y, r); g.addColorStop(0, '#e9ecef'); g.addColorStop(1, '#8d939b'); c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
@@ -3369,7 +3406,7 @@ function lcdScreen(c) { const now = performance.now(), dt = Math.min(0.1, (now -
   const tx = x + 12 + (w - 24) * S.thr; c.beginPath(); c.moveTo(tx, y + 72); c.lineTo(tx, y + 88); c.stroke();
   c.beginPath(); c.arc(x + 6, y + 80, 4, 0, TAU); c.stroke(); c.beginPath(); c.arc(x + w - 6, y + 80, 4, 0, TAU); c.stroke();
   // channels 1-4 (roll, pitch, throttle, yaw) as little bars
-  [S.st.r, S.st.p, S.thr * 2 - 1, -S.st.y].forEach((v, k) => { const cx2 = x + 30 + k * 62; c.fillText(String(k + 1), cx2 - 5, y + h - 8);
+  [S.st.r, S.st.p, (FM.pos ? (S.st.z || 0) : S.thr * 2 - 1), -S.st.y].forEach((v, k) => { const cx2 = x + 30 + k * 62; c.fillText(String(k + 1), cx2 - 5, y + h - 8);
     c.strokeRect(cx2 - 16, y + 98, 32, 9); const half = 15 * clamp(v, -1, 1); c.fillRect(Math.min(cx2, cx2 + half), y + 99, Math.abs(half) + 1, 7); });
   for (let k = 0; k < 5; k++) c.fillRect(x + w - 104 + k * 7, y + 26 - (k + 1) * 3.6, 5, (k + 1) * 3.6);   // link quality
   c.font = 'bold 11px ui-monospace, Menlo, Consolas, monospace'; c.fillText('ELRS 250Hz', x + w - 104, y + 40);
@@ -3393,7 +3430,7 @@ function radioButtons(c) {
 function drawSticks() { const c = SCX, d = Math.min(devicePixelRatio, 2); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, stickCv.width, stickCv.height);
   c.setTransform(d * RK, 0, 0, d * RK, -RD.x0 * d * RK, -RD.y0 * d * RK);
   radioBody(c); lcdScreen(c); radioButtons(c);
-  gimbalWell(c, 305, 715, -S.st.y, S.thr * 2 - 1); gimbalWell(c, 950, 715, S.st.r, S.st.p); }
+  gimbalWell(c, 305, 715, -S.st.y, (FM.pos ? (S.st.z || 0) : S.thr * 2 - 1)); gimbalWell(c, 950, 715, S.st.r, S.st.p); }
 
 stickCv.addEventListener('pointermove', e => { ['l', 'r'].forEach(s => { if (PAD[s].active && PAD[s].id === e.pointerId) padFromPointer(s, e); }); });
 const padUp = e => ['l', 'r'].forEach(s => { if (PAD[s].id === e.pointerId) { PAD[s].active = false; PAD[s].id = null; if (s === 'r') { PAD.r.x = 0; PAD.r.y = 0; } else PAD.l.x = 0; } });
@@ -3531,6 +3568,7 @@ addEventListener('keydown', e => { if (!flying) return; if (FLY_KEYS.includes(e.
   if (e.code === 'KeyR') resetFlight();
   if (e.code === 'KeyV') { WIND.level = (WIND.level + 1) % WIND.LV.length; const L = WIND.LV[WIND.level]; showMsg('Wind: ' + L.n.toLowerCase() + (L.mean ? ' · about ' + L.mean + ' m/s at 10 m, gusting to ' + (L.mean + L.gust) : ''), 2.5); }
   if (e.code === 'KeyN') { REAL.on = !REAL.on; EST.q.copy(S.q); EST.g.copy(S.w); RCBUF.length = 0; showMsg(REAL.on ? 'Real: sensor noise, filtered gyro, radio + video latency' : 'Ideal: perfect sensors, zero latency', 2.5); }
+  if (e.code === 'KeyM') setFlightMode(!FM.pos);
   if (e.code === 'KeyE') { const o = ['grass', 'city']; setEnv(o[(o.indexOf(ENV.name) + 1) % 2]); }
   if (e.code === 'Escape') setFly(false); });
 addEventListener('keyup', e => { K[e.code] = false; });
