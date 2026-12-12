@@ -603,6 +603,9 @@ export default function Home() {
   const [open, setOpen] = useState(null); // slug of the card being read
   const [introOn, setIntroOn] = useState(false); // the full-screen intro is playing (shows the click-to-skip layer)
   const introFrame = useRef(null), introSkip = useRef(() => {});
+  // the "New" badge on the Calculator tab: shown until this browser has opened the Calculator once
+  const [calcNew, setCalcNew] = useState(false);
+  useEffect(() => { try { setCalcNew(localStorage.getItem("d101-calc-seen") !== "1"); } catch (e) {} }, []);
 
   // download every lesson in the background once the page has settled (after the intro has had its turn)
   useEffect(() => {
@@ -699,6 +702,7 @@ export default function Home() {
   const openCard = cards && open ? cards.find((c) => c.slug === open) : null;
 
   const pick = (n) => { setI(n); setOpen(null); };
+  useEffect(() => { if (x.slug === "calculator") { setCalcNew(false); try { localStorage.setItem("d101-calc-seen", "1"); } catch (e) {} } }, [x.slug]);
   const mainClass = "pad" + (showModel ? " full" : openCard && openCard.lesson ? " lessonview" : cards ? " cards" : "");
 
   return (
@@ -731,7 +735,7 @@ export default function Home() {
           <div className="tabs" role="tablist">
             {sections.map((s, n) => (
               <button key={s.slug} type="button" role="tab" className="tac tab" aria-selected={n === i} aria-current={n === i ? "page" : undefined} onClick={() => pick(n)}>
-                {s.tab}{s.slug === "calculator" && <span className="new">New</span>}
+                {s.tab}{s.slug === "calculator" && calcNew && <span className="new">New</span>}
               </button>
             ))}
           </div>
