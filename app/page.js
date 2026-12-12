@@ -24,6 +24,23 @@ const SELECT_COLOR = "#F6B027";
 // Flight mode: the Grass / City / Exit flight bar at the top right, made bigger and easier to hit (shared by both viewers).
 // Thickness of the black border on the smaller tabs inside each lesson (Build buttons, section buttons, pill switches).
 const SUBTAB_BORDER = "2.5px";
+// Tactile buttons inside the lessons: the section buttons and Back / Next step get the same hard shadow and springy
+// lift as the site's tabs. The colour and sizes are copied from the --btn-* settings in globals.css when a lesson loads.
+const BTN_VARS = ["--btn-shadow", "--btn-border-sm", "--btn-off", "--btn-lift", "--btn-raise", "--btn-focus", "--btn-move"];
+const TACTILE_CSS = `html.db #dbsecs .dbsec,html.db #dbback,html.db #dbnext{border:var(--btn-border-sm) solid #17212d!important;
+  box-shadow:var(--btn-off) var(--btn-off) 0 var(--btn-shadow)!important;transform:none!important;translate:0 0;transition:var(--btn-move)!important;touch-action:manipulation}
+html.db #dbsecs .dbsec:hover:where(:not(.on):not(:disabled)),html.db :is(#dbback,#dbnext):hover:where(:not(:disabled)){translate:calc(var(--btn-lift) * -1) calc(var(--btn-lift) * -1);
+  box-shadow:calc(var(--btn-off) + var(--btn-lift)) calc(var(--btn-off) + var(--btn-lift)) 0 var(--btn-shadow)!important}
+html.db #dbsecs .dbsec.on{translate:calc(var(--btn-raise) * -1) calc(var(--btn-raise) * -1);box-shadow:calc(var(--btn-off) + var(--btn-raise)) calc(var(--btn-off) + var(--btn-raise)) 0 var(--btn-shadow)!important}
+html.db #dbsecs .dbsec:active:not(:disabled),html.db :is(#dbback,#dbnext):active:not(:disabled){translate:var(--btn-off) var(--btn-off);box-shadow:0 0 0 var(--btn-shadow)!important;transition-duration:.05s!important}
+html.db :is(#dbsecs .dbsec,#dbback,#dbnext):focus-visible{outline:3px solid var(--btn-focus);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){html.db :is(#dbsecs .dbsec,#dbback,#dbnext){translate:0 0!important}}`;
+const tactileStyle = () => {
+  const cs = getComputedStyle(document.documentElement);
+  const vars = BTN_VARS.map((n) => `${n}:${cs.getPropertyValue(n).trim()}`).join(";");
+  return `<style>:root{${vars}}${TACTILE_CSS}</style>`;
+};
+
 const SUBTAB_CSS = `.build,.dbsec,html.db .dbsec,#views,#dbtop .pills,#dbctl .pills,#dbctl .sl,#dbctl .restart{border:${SUBTAB_BORDER} solid #111317!important}
 #dbtop .pills button.on,#dbctl .pills button.on{background:${SELECT_COLOR}!important;color:#17212d!important}`;
 
@@ -462,7 +479,7 @@ function ModelFrame({ src, title, patches, cover }) {
         if (!alive) return;
         let out = t;
         patches.forEach(([a, b]) => { out = out.split(a).join(b); });
-        out = out.replace("</head>", UI_SCALE).replace("<head>", "<head>" + MOBILE_LESSON);
+        out = out.replace("</head>", UI_SCALE + tactileStyle()).replace("<head>", "<head>" + MOBILE_LESSON);
         setDoc(out);
       })
       .catch(() => alive && setDoc(null));
