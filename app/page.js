@@ -214,8 +214,8 @@ const PID_PATCHES = [
     "</head>",
     `<style>html.db .dbsec.on,#views button.on,#envs button.on{background:${SELECT_COLOR}!important;color:#17212d!important;border-color:#111317!important}html.db .dbsec.on small{color:#17212d!important}
 #dbspecs{top:${PID_RIGHT_TOP}px!important} #dbspecs .spec{padding:7px 0 6px!important} #dbspecs .spec b{font-size:34px!important}
-#dbcard{width:${PID_CARD_WIDTH}px!important;max-height:calc(100vh - ${PID_RIGHT_TOP + 376}px)!important}
-html:has(#dbtop:not(:empty)) #dbspecs{top:${PID_RIGHT_TOP + 52}px!important} html:has(#dbtop:not(:empty)) #dbcard{max-height:calc(100vh - ${PID_RIGHT_TOP + 428}px)!important}
+#dbcard:not(.big){width:${PID_CARD_WIDTH}px!important;max-height:calc(100vh - ${PID_RIGHT_TOP + 376}px)!important}
+html:has(#dbtop:not(:empty)) #dbspecs{top:${PID_RIGHT_TOP + 52}px!important} html:has(#dbtop:not(:empty)) #dbcard:not(.big){max-height:calc(100vh - ${PID_RIGHT_TOP + 428}px)!important}
 ${FLIGHT_BAR_CSS}
 ${SUBTAB_CSS}</style></head>`,
   ],
@@ -252,22 +252,15 @@ const BASICS_CAM = 0.82;
 const LIFT_PANEL_TURN = 16, LIFT_PANEL_SHIFT = 75;   // What is lift panel: degrees turned towards the camera, and how far it is moved right to centre it
 const LIFT_SCENE_SHIFT = -45;   // moves the whole What is lift scene left (negative) or right
 const LW_PANEL = [0.38, 1.3];   // Lift vs weight panel: size and how far in front of the drone (smaller = further back, fully on screen)
-// How it moves: still-camera distance and height, top speed across the floor, climb rate, highest altitude,
+// How it moves: still-camera distance and height, top speed across the floor, climb rate,
 // how far it may come towards / away from the camera, and the part of the screen it must stay inside
-const MOVES = { cam: 1500, camY: 500, startAlt: 100, turn: 30, speed: 520, climb: 120, maxAlt: 400, depth: 110, box: [-0.3, -0.2, 0.35, 0.62] };   // box: the clear middle of the screen (-1..1 left→right, bottom→top)
+const MOVES = { cam: 1500, camY: 500, turn: 30, speed: 290, climb: 120, depth: 110, box: [-0.3, -0.2, 0.35, 0.62] };   // box: the clear middle of the screen (-1..1 left→right, bottom→top)
 const LIFT_CUT = [-0.52, -0.34, 0.42, 0.6];   // What is lift airflow: where it fades in (left) and out (right) on screen
 const BASICS_ZOOM = [
-  // How it moves: the camera stays still and the drone travels further and faster
-  ["camGoal = { r: 760, phi: rad(64), y: 140, top: false, follow: true };", `camGoal = { r: ${MOVES.cam}, phi: rad(66), y: ${MOVES.camY}, top: false, theta: rad(${MOVES.turn}) };   /* still camera behind the drone, pulled back, so the drone visibly travels */`],
-  ["s.yaw += yaw * 1.6 * dt; s.pitch += (pit * .45 - s.pitch) * Math.min(1, 4 * dt); s.roll += (rol * .45 - s.roll) * Math.min(1, 4 * dt);", `s.yaw += yaw * 2.4 * dt; s.pitch += (pit * .6 - s.pitch) * Math.min(1, 4 * dt); s.roll += (rol * .6 - s.roll) * Math.min(1, 4 * dt);`],
-  ["Object.assign(s, { X: 0, Y: 0, alt: 60,", `Object.assign(s, { X: 0, Y: 0, alt: ${MOVES.startAlt},`],
-  ["const fwd = Math.sin(s.pitch) * 170, right = Math.sin(s.roll) * 170;", `const fwd = Math.sin(s.pitch) * ${MOVES.speed}, right = Math.sin(s.roll) * ${MOVES.speed};`],
-  ["s.X += s.vx * dt; s.Y += s.vy * dt; s.alt = clamp(s.alt + up * 45 * dt, 0, 110);", `{ /* move one axis at a time; a move that would take the drone outside the clear middle of the screen is undone, so it stops at the edge of the view */
-        const out = () => { const q = V(s.X * 2.2, FOOT_MM + s.alt * 3.2, -s.Y * 2.2).project(camera); return Math.max(0, ${MOVES.box[0]} - q.x) + Math.max(0, q.x - ${MOVES.box[2]}) + Math.max(0, ${MOVES.box[1]} - q.y) + Math.max(0, q.y - ${MOVES.box[3]}); };
-        let o = s.X, e = out(); s.X += s.vx * dt; if (out() > e) { s.X = o; s.vx = 0; }
-        o = s.Y; e = out(); s.Y = clamp(s.Y + s.vy * dt, -${MOVES.depth}, ${MOVES.depth}); if (s.Y === o || out() > e) { s.Y = o; s.vy = 0; }
-        o = s.alt; e = out(); s.alt = clamp(s.alt + up * ${MOVES.climb} * dt, 0, ${MOVES.maxAlt}); if (out() > e) s.alt = o; }`],
-  ["controls.target.lerp(V(X, FOOT_MM + s.alt * 3.2, -Y), 1 - Math.exp(-dt * 3));", ``],
+  // How it moves: a still camera behind the drone, pulled back, so the drone visibly travels; it stays inside the clear middle of the screen
+  // (50 % throttle hovers in the middle of that area, holding full throttle climbs to its top)
+  ["const HM = { still: false, cam: 760, phi: 64, camY: 140, turn: 0, vmax: 75, amax: 120, climb: 35, yawRate: 1.6, depth: 1e9, box: null };",
+    `const HM = { still: true, cam: ${MOVES.cam}, phi: 66, camY: ${MOVES.camY}, turn: ${MOVES.turn}, vmax: ${MOVES.speed}, amax: ${MOVES.speed * 1.6}, climb: ${MOVES.climb}, yawRate: 2.4, depth: ${MOVES.depth}, box: [${MOVES.box}] };`],
   // How it moves: no motor % labels on the drone (the motor speeds card on the right already lists them)
   [`out.forEach((o, i) => { const sp = spin[SPIN_OF[i]], w = sp.mg.getWorldPosition(V(0, 0, 0)).add(V(0, 46, 0)); placeTag('mv' + i, \`\${i + 1} · \${Math.round(o * 100)}%\`, w, 'c'); });`, ``],
   // What is lift: under the lift formula, a short key saying what each letter means, with its value right now
