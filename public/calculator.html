@@ -89,6 +89,10 @@ label{display:flex;flex-direction:column;gap:3px;font:600 .78rem var(--body);col
 :is(.tac,.chipbtn):disabled{cursor:default}
 :is(.tac,.chipbtn):focus-visible{outline:3px solid var(--btn-focus);outline-offset:3px}
 @media (prefers-reduced-motion:reduce){.tac,.chipbtn{translate:0 0!important}}
+/* a hover catch area that reaches 2px further right and down, so a raised button can't bounce under a cursor resting on its edge */
+.tac,.chipbtn{position:relative}
+.tac::after{content:"";position:absolute;inset:calc(var(--btn-border) * -1) calc((var(--btn-border) + var(--btn-lift)) * -1) calc((var(--btn-border) + var(--btn-lift)) * -1) calc(var(--btn-border) * -1)}
+.chipbtn::after{content:"";position:absolute;inset:calc(var(--btn-border-sm) * -1) calc((var(--btn-border-sm) + var(--btn-lift)) * -1) calc((var(--btn-border-sm) + var(--btn-lift)) * -1) calc(var(--btn-border-sm) * -1)}
 .tac.y{background:var(--accent);color:var(--accent-fg)}
 .note{font:500 .75rem var(--body);color:var(--mute);padding:0 16px 16px}
 .sharebox{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 16px 14px}
