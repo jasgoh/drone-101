@@ -52,6 +52,9 @@ h1{margin:0;font:900 calc(2.1rem*var(--t))/1 var(--display);font-stretch:115%;le
 .hd .tab:active,.hd .tab[aria-current="page"]:active{translate:3px 3px;transition-duration:.1s}
 .hd .tab[aria-current="page"]:active{box-shadow:2px 2px 0 #000}
 .hd .tab:focus-visible{outline:3px solid var(--tab-focus);outline-offset:3px}
+/* the "New" badge on the Calculator tab */
+.hd .tab .new{display:inline-block;margin-left:.45em;padding:2px 4px;background:#fff;color:#1C2230;font:700 .62em/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.04em;vertical-align:.12em}
+.hd .tab[aria-current="page"] .new{background:#1C2230;color:#fff}
 /* wide, tall screens (900 px or more high): a taller header with bigger title and tabs, in steps so the tabs always stay on one row */
 @media (max-width:1300px){html:not(.fit){--t:.95}}
 @media (max-width:1250px){html:not(.fit){--t:.92}}
