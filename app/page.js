@@ -254,7 +254,7 @@ const LIFT_SCENE_SHIFT = -45;   // moves the whole What is lift scene left (nega
 const LW_PANEL = [0.38, 1.3];   // Lift vs weight panel: size and how far in front of the drone (smaller = further back, fully on screen)
 // How it moves: still-camera distance and height, top speed across the floor, climb rate,
 // how far it may come towards / away from the camera, and the part of the screen it must stay inside
-const MOVES = { cam: 1500, camY: 500, turn: 30, speed: 290, climb: 120, depth: 110, box: [-0.3, -0.2, 0.35, 0.62] };   // box: the clear middle of the screen (-1..1 left→right, bottom→top)
+const MOVES = { cam: 1500, camY: 500, turn: 0, speed: 290, climb: 120, depth: 110, box: [-0.3, -0.2, 0.35, 0.62] };   // box: the clear middle of the screen (-1..1 left→right, bottom→top)
 const LIFT_CUT = [-0.52, -0.34, 0.42, 0.6];   // What is lift airflow: where it fades in (left) and out (right) on screen
 const BASICS_ZOOM = [
   // How it moves: a still camera behind the drone, pulled back, so the drone visibly travels; it stays inside the clear middle of the screen
