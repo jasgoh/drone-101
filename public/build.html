@@ -2932,8 +2932,8 @@ function buildCity(cfg = CITY_LIST[0]) {
   if (cfg.extra) cfg.extra(API);
   if (MANS.length) LM.mansard(API, MANS);
   // ---------------- build the meshes per chunk
-  const facadeMats = STY.map(facadeMaterial), lodMats = STY.map(st => { const t = lodTexture(st); t.repeat.set(1 / (st.bayW * 4), 1 / (st.floorH * 4)); return new THREE.MeshLambertMaterial({ map: t, vertexColors: true }); });
-  const lodRoofMat = new THREE.MeshLambertMaterial({ color: 0x67676a });
+  const facadeMats = STY.map(facadeMaterial), lodMats = STY.map(st => { const t = lodTexture(st); t.repeat.set(1 / (st.bayW * 4), 1 / (st.floorH * 4)); return new THREE.MeshStandardMaterial({ map: t, vertexColors: true, roughness: 0.85, metalness: 0 }); });
+  const lodRoofMat = new THREE.MeshStandardMaterial({ color: 0x67676a, roughness: 0.9, metalness: 0 });
   const meshProps = (group, P, receive = true) => Object.entries(P).forEach(([type, list]) => {
     const geo = CITY_PROPS[type]; const im = new THREE.InstancedMesh(geo, type === 'car' ? CAR_MAT : PROP_MAT, list.length); im.castShadow = true; im.receiveShadow = receive;
     list.forEach(([x, y, z, ry, s, col], k) => { Q4.setFromAxisAngle(UPY, ry); im.setMatrixAt(k, M4.compose(V(x, y, z), Q4, V(s, s, s))); if (col !== undefined) im.setColorAt(k, C(col)); });
@@ -2975,7 +2975,7 @@ function buildCity(cfg = CITY_LIST[0]) {
       Q4.setFromAxisAngle(UPY, ry); traffic.setMatrixAt(k, M4.compose(V(x, 0, z), Q4, CLR.length && inCLR(x, z, 3) ? V(0, 0, 0) : V(1, 1, 1))); });
     traffic.instanceMatrix.needsUpdate = true;
     chunkList.forEach(ch => { const dx = Math.max(ch.x0 - cam.x, 0, cam.x - ch.x0 - 320), dz = Math.max(ch.z0 - cam.z, 0, cam.z - ch.z0 - 320), d = Math.hypot(dx, dz);
-      ch.near.visible = d < 300; ch.far.visible = !ch.near.visible; ch.props.visible = d < 240; }); };
+      ch.near.visible = d < 300 + 1.4 * Math.max(0, cam.y - 60); ch.far.visible = !ch.near.visible; ch.props.visible = d < 240; }); };
   return env; }
 
 // ---------------------------------------------------------------- shared sky light, sun and prop-wash particles
@@ -3056,8 +3056,8 @@ const _qd = new THREE.Quaternion(), _qe = new THREE.Quaternion(), _qt = new THRE
 const K = {};
 /* POSITION MODE (the default, like a DJI drone's P mode): the flight controller also knows where it is (GPS) and how high
    (barometer). Let go of the sticks and it brakes, then holds its spot and height, leaning into the wind as needed.
-   Right stick = how fast to move (up to 15 m/s), W/S = climb / descend speed (up to 6 m/s up, 4 m/s down), A/D = turn.
-   Tilt is limited to 40°. Full W punches the throttle hard for a moment, then eases off as it reaches climb speed.
+   Right stick = how fast to move (up to 24 m/s), W/S = climb / descend speed (up to 15 m/s up, 8 m/s down), A/D = turn.
+   Tilt is limited to 65°. Full W punches the throttle hard for a moment, then eases off as it reaches climb speed.
    M switches to ANGLE mode: still self-levelling, but you hold the height with the throttle and nothing stops the drift. */
 const FM = { pos: true, hold: null, alt: null, ix: 0, iz: 0, ia: 0, homeY: 0 };
 const BAT_LIFE = 1.25;   // battery endurance factor (1 = original)
@@ -3081,17 +3081,17 @@ function posCtl(dt, yaw) {
   const kd = (CD1 + CD2 * S.v.length()) / MASS;   // drag the craft feels at this speed
   const moving = Math.abs(_rc.p) > 0.05 || Math.abs(_rc.r) > 0.05, climbing = Math.abs(sz) > 0.08;
   let vx = 0, vz = 0, vy = 0;
-  if (moving) { FM.hold = null; vx = 15 * (_rc.p * fx + _rc.r * rx); vz = 15 * (_rc.p * fz + _rc.r * rz); }
-  else { if (!FM.hold && Math.hypot(S.v.x, S.v.z) < 0.4) FM.hold = S.p.clone().addScaledVector(S.v, 1 / 2.2).setY(0);   // nearly stopped: lock the spot where it will come to rest
+  if (moving) { FM.hold = null; vx = 24 * (_rc.p * fx + _rc.r * rx); vz = 24 * (_rc.p * fz + _rc.r * rz); }
+  else { if (!FM.hold && Math.hypot(S.v.x, S.v.z) < 0.4) FM.hold = S.p.clone().addScaledVector(S.v, 1 / 4.5).setY(0);   // nearly stopped: lock the spot where it will come to rest
     if (FM.hold) { vx = clamp(1.2 * (FM.hold.x - S.p.x), -3, 3); vz = clamp(1.2 * (FM.hold.z - S.p.z), -3, 3); } }
-  if (climbing) { FM.alt = null; vy = sz > 0 ? 6 * sz : 4 * sz; if (sz < 0 && agl < 3) vy = Math.max(vy, -0.8 - 0.75 * agl); }   // slows down to land
+  if (climbing) { FM.alt = null; vy = sz > 0 ? 15 * sz : 8 * sz; if (sz < 0 && agl < 12) vy = Math.max(vy, -0.8 - 0.75 * agl); }   // slows down to land
   else { if (FM.alt === null && Math.abs(S.v.y) < 0.3) FM.alt = S.p.y + S.v.y / 5;   // stopped climbing: lock the height where it comes to rest
     if (FM.alt !== null) vy = clamp(1.5 * (FM.alt - S.p.y), -2, 2); }
   const ex = vx - S.v.x, ez = vz - S.v.z, ey = vy - S.v.y;
   if (FM.hold) { FM.ix = clamp(FM.ix + 0.8 * ex * dt, -4, 4); FM.iz = clamp(FM.iz + 0.8 * ez * dt, -4, 4); }   // wind trim, learned only once it has stopped and is holding
   if (FM.alt !== null) FM.ia = clamp(FM.ia + 1.2 * ey * dt, -3, 3);
-  let ax = 2.2 * ex + FM.ix + kd * S.v.x, az = 2.2 * ez + FM.iz + kd * S.v.z; const up = clamp(G + 5 * ey + FM.ia + kd * S.v.y, 0.4 * G, 3 * G);   // never below 40 % of hover thrust, so stopping a climb can't make it lurch
-  const lim = up * Math.tan(0.70), ah = Math.hypot(ax, az); if (ah > lim) { ax *= lim / ah; az *= lim / ah; }
+  let ax = 4.5 * ex + FM.ix + kd * S.v.x, az = 4.5 * ez + FM.iz + kd * S.v.z; const up = clamp(G + 6 * ey + FM.ia + kd * S.v.y, 0.3 * G, 4 * G);   // never below 30 % of hover thrust, so stopping a climb can't make it lurch
+  const lim = up * Math.tan(1.13), ah = Math.hypot(ax, az); if (ah > lim) { ax *= lim / ah; az *= lim / ah; }
   const vf = S.soc > 0 ? (S.volt / 25.2) ** 2 : 0.15;
   S.thr = clamp(Math.sqrt(MASS * Math.hypot(ax, up, az) / (4 * FMAX * vf)), 0, 1); _rc.t = S.thr;
   return [-Math.atan2(ax * fx + az * fz, up), -Math.atan2(ax * rx + az * rz, up)]; }
@@ -3183,7 +3183,7 @@ function collide(prevBottom) { const c = ENV.col, p = S.p;
 
 function step(dt) {
   // sticks: keys ease in and out like a spring-loaded gimbal
-  const ks = 1 - Math.exp(-dt / 0.12);
+  const ks = 1 - Math.exp(-dt / (FM.pos ? 0.05 : 0.12));
   // keyboard or the on-screen sticks (a dragged stick wins over the keys)
   S.st.r += ((PAD.r.active ? PAD.r.x : (K.ArrowRight ? 1 : 0) - (K.ArrowLeft ? 1 : 0)) - S.st.r) * ks;
   S.st.p += ((PAD.r.active ? PAD.r.y : (K.ArrowUp ? 1 : 0) - (K.ArrowDown ? 1 : 0)) - S.st.p) * ks;
@@ -3206,7 +3206,7 @@ function step(dt) {
   _qd.setFromEuler(_e.set(tP, yaw, tR, 'YXZ'));
   _qe.copy(EST.q).invert().multiply(_qd); if (_qe.w < 0) _qe.set(-_qe.x, -_qe.y, -_qe.z, -_qe.w);
   const sn = Math.hypot(_qe.x, _qe.y, _qe.z), kk = sn > 1e-7 ? 2 * Math.atan2(sn, _qe.w) / sn : 2;
-  const wdx = clamp(7 * _qe.x * kk, -12, 12), wdz = clamp(7 * _qe.z * kk, -12, 12), wdy = _rc.y * (FM.pos ? 2 : 3.5);
+  const wdx = clamp(7 * _qe.x * kk, -12, 12), wdz = clamp(7 * _qe.z * kk, -12, 12), wdy = _rc.y * 3.5;
   const tx = IX * 28 * (wdx - EST.g.x), ty = IY * 14 * (wdy - EST.g.y), tz = IZ * 28 * (wdz - EST.g.z);
 
   // mixer + motors
@@ -3274,6 +3274,8 @@ const fpvWorld = V(), camPos = V(), camLook = V(), _v2 = new THREE.Vector2();
 function setCamMode(m) { camYaw = null; camPull = 1; camMode = m; camera.fov = m === 'fpv' ? 90 : 62; if (flying) camera.near = m === 'fpv' ? 0.03 : m === 'sky' ? 0.3 : 0.1; camera.updateProjectionMatrix(); $('camTxt').textContent = m === 'fpv' ? 'FPV' : m === 'sky' ? 'SKY' : 'CHASE'; }
 const VHIST = []; let vClock = 0;
 function updateCam(dt) {
+  if (scene.fog && scene.fog.isFogExp2) { const F = scene.fog; if (F.d0 === undefined) F.d0 = F.density;   // the haze thins out as you climb
+    F.density = Math.min(F.d0, Math.max(0.0009, F.d0 / (1 + Math.max(0, camera.position.y - FM.homeY - 40) / 150))); }
   vClock += dt; VHIST.push({ t: vClock, p: S.p.clone(), q: S.q.clone() }); while (VHIST.length > 2 && VHIST[1].t <= vClock - 0.25) VHIST.shift();
   if (camMode === 'fpv') { let h = null;   // the goggles show where the craft was ~28 ms ago (digital video link)
     if (REAL.on) for (let i = VHIST.length - 1; i >= 0; i--) if (VHIST[i].t <= vClock - REAL.video) { h = VHIST[i]; break; }
@@ -5226,7 +5228,7 @@ const DB = (() => {
 const clock = new THREE.Clock(), H_STEP = 1 / 240, grassClock = { t: 0, n: 0 };
 let acc = 0;
 renderer.setAnimationLoop(() => {
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const dt = Math.min(clock.getDelta(), 0.1);
   if (flying) {
     acc += dt; while (acc >= H_STEP) { step(H_STEP); acc -= H_STEP; }
     craft.position.copy(S.p); craft.quaternion.copy(S.q); craft.updateMatrixWorld(true);
