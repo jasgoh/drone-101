@@ -2928,8 +2928,9 @@ function buildCity(cfg = CITY_LIST[0]) {
   if (cfg.extra) cfg.extra(API);
   if (MANS.length) LM.mansard(API, MANS);
   // ---------------- build the meshes per chunk
-  const facadeMats = STY.map(facadeMaterial), lodMats = STY.map(st => { const t = lodTexture(st); t.repeat.set(1 / (st.bayW * 4), 1 / (st.floorH * 4)); return new THREE.MeshStandardMaterial({ map: t, vertexColors: true, roughness: 0.85, metalness: 0 }); });
-  const lodRoofMat = new THREE.MeshStandardMaterial({ color: 0x67676a, roughness: 0.9, metalness: 0 });
+  const lodLit = m => { m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n\treflectedLight.indirectDiffuse += diffuseColor.rgb * 0.3;'); }; return m; };   // far buildings: cheap Lambert, lifted to match the near ones
+  const facadeMats = STY.map(facadeMaterial), lodMats = STY.map(st => { const t = lodTexture(st); t.repeat.set(1 / (st.bayW * 4), 1 / (st.floorH * 4)); return lodLit(new THREE.MeshLambertMaterial({ map: t, vertexColors: true })); });
+  const lodRoofMat = lodLit(new THREE.MeshLambertMaterial({ color: 0x67676a }));
   const meshProps = (group, P, receive = true) => Object.entries(P).forEach(([type, list]) => {
     const geo = CITY_PROPS[type]; const im = new THREE.InstancedMesh(geo, type === 'car' ? CAR_MAT : PROP_MAT, list.length); im.castShadow = true; im.receiveShadow = receive;
     list.forEach(([x, y, z, ry, s, col], k) => { Q4.setFromAxisAngle(UPY, ry); im.setMatrixAt(k, M4.compose(V(x, y, z), Q4, V(s, s, s))); if (col !== undefined) im.setColorAt(k, C(col)); });
@@ -2961,6 +2962,15 @@ function buildCity(cfg = CITY_LIST[0]) {
   const traffic = new THREE.InstancedMesh(CITY_PROPS.car, CAR_MAT, movers.length); traffic.castShadow = traffic.receiveShadow = true; traffic.frustumCulled = false; env.group.add(traffic);
   movers.forEach((m, k) => traffic.setColorAt(k, C(m.col)));
 
+  { const _m = new THREE.Matrix4(), _c = new THREE.Color(), CELL = 260;   // split city-wide instanced meshes into map cells so they can be culled
+    [...env.group.children].forEach(im => { if (!im.isInstancedMesh || !im.frustumCulled || im.count < 16) return; const g = im.geometry, tri = (g.index ? g.index.count : g.attributes.position.count) / 3; if (tri * im.count < 30000) return;   // only the heavy ones (the street trees): each split adds draw calls
+      im.computeBoundingSphere(); if (im.boundingSphere.radius < 400) return;
+      const cells = new Map(); for (let k = 0; k < im.count; k++) { im.getMatrixAt(k, _m); const key = Math.floor(_m.elements[12] / CELL) + ',' + Math.floor(_m.elements[14] / CELL); if (!cells.has(key)) cells.set(key, []); cells.get(key).push(k); }
+      if (cells.size < 2) return;
+      cells.forEach(ks => { const m = new THREE.InstancedMesh(im.geometry, im.material, ks.length); m.castShadow = im.castShadow; m.receiveShadow = im.receiveShadow; m.renderOrder = im.renderOrder; m.visible = im.visible;
+        m.position.copy(im.position); m.quaternion.copy(im.quaternion); m.scale.copy(im.scale);
+        ks.forEach((k, j) => { im.getMatrixAt(k, _m); m.setMatrixAt(j, _m); if (im.instanceColor) { im.getColorAt(k, _c); m.setColorAt(j, _c); } }); m.computeBoundingSphere(); env.group.add(m); });
+      env.group.remove(im); }); }
   boxGrid(env);
   env.ground = (x, z, y = 1e9) => { let h = 0; for (const q of env.near(x, z)) if (x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1 && q.y1 > h && q.y0 <= y) h = q.y1;
     for (const f of env.hills) { const v = f(x, z); if (v > h) h = v; } return h; };
@@ -2971,7 +2981,7 @@ function buildCity(cfg = CITY_LIST[0]) {
       Q4.setFromAxisAngle(UPY, ry); traffic.setMatrixAt(k, M4.compose(V(x, 0, z), Q4, CLR.length && inCLR(x, z, 3) ? V(0, 0, 0) : V(1, 1, 1))); });
     traffic.instanceMatrix.needsUpdate = true;
     chunkList.forEach(ch => { const dx = Math.max(ch.x0 - cam.x, 0, cam.x - ch.x0 - 320), dz = Math.max(ch.z0 - cam.z, 0, cam.z - ch.z0 - 320), d = Math.hypot(dx, dz);
-      ch.near.visible = d < 300 + 1.4 * Math.max(0, cam.y - 60); ch.far.visible = !ch.near.visible; ch.props.visible = d < 240; }); };
+      ch.near.visible = d < 300 + Math.min(200, 1.4 * Math.max(0, cam.y - 60)); ch.far.visible = !ch.near.visible; ch.props.visible = d < 240; }); };
   return env; }
 
 // ---------------------------------------------------------------- shared sky light, sun and prop-wash particles
@@ -3052,17 +3062,20 @@ const _qd = new THREE.Quaternion(), _qe = new THREE.Quaternion(), _qt = new THRE
 const K = {};
 /* POSITION MODE (the default, like a DJI drone's P mode): the flight controller also knows where it is (GPS) and how high
    (barometer). Let go of the sticks and it brakes, then holds its spot and height, leaning into the wind as needed.
-   Right stick = how fast to move (up to 24 m/s), W/S = climb / descend speed (up to 15 m/s up, 8 m/s down), A/D = turn.
-   Tilt is limited to 65°. Full W punches the throttle hard for a moment, then eases off as it reaches climb speed.
+   Right stick = how fast to move (up to 25 m/s), W/S = climb / descend speed (up to 6 m/s up, 5 m/s down), A/D = turn (100°/s).
+   Like a DJI camera drone in Normal mode it stays calm: tilt is limited to 28° (about 20° when cruising), the wanted speed eases in and out (limited
+   acceleration and jerk), so it leans gently forward, flies straight and nearly level, and brakes smoothly when you let go.
+   It lifts off level, and its streamlined body (less drag than an FPV quad) gives the top speed without a steep tilt.
    M switches to ANGLE mode: still self-levelling, but you hold the height with the throttle and nothing stops the drift. */
-const FM = { pos: true, hold: null, alt: null, ix: 0, iz: 0, ia: 0, homeY: 0 };
+const PM = { vmax: 25, up: 6, down: 5, tilt: THREE.MathUtils.degToRad(28), acc: 5, dec: 5.5, yaw: 1.75, drag: 0.13 };
+const FM = { pos: true, hold: null, alt: null, ix: 0, iz: 0, ia: 0, homeY: 0, vc: V(), ac: V(), vcy: 0, acy: 0, lift: false };
 const BAT_LIFE = 1.25;   // battery endurance factor (1 = original)
 document.getElementById('modeTxt')?.parentElement.addEventListener('click', () => setFlightMode(!FM.pos));
 // cameras: locked to the drone (no lag, so it never looks as if the drone is pulled back); only turning is smoothed
 let camYaw = null, camPull = 1;
 function camHeading(dt) { _e.setFromQuaternion(S.q, 'YXZ'); const y = _e.y; if (camYaw === null) camYaw = y;
-  const d = Math.atan2(Math.sin(y - camYaw), Math.cos(y - camYaw)); camYaw += d * (1 - Math.exp(-dt * 7)); return camYaw; }
-function fmReset() { FM.hold = null; FM.alt = null; FM.ix = FM.iz = FM.ia = 0; }
+  const d = Math.atan2(Math.sin(y - camYaw), Math.cos(y - camYaw)); camYaw += d * (1 - Math.exp(-dt * 10)); return camYaw; }
+function fmReset() { FM.hold = null; FM.alt = null; FM.ix = FM.iz = FM.ia = 0; FM.vc.set(0, 0, 0); FM.ac.set(0, 0, 0); FM.vcy = FM.acy = 0; FM.lift = false; }
 function setFlightMode(on) { FM.pos = on; fmReset(); if (S.st) S.st.z = 0;
   const t = document.getElementById('modeTxt'); if (t) t.textContent = on ? 'POSITION' : 'ANGLE';
   showMsg(on ? 'Position mode: let go of the sticks and it holds its spot and height · W/S up and down'
@@ -3074,23 +3087,36 @@ function posCtl(dt, yaw) {
   const agl = S.p.y - FOOT - groundAt(S.p.x, S.p.z, S.p.y), sz = _rc.z || 0;
   if (agl < 0.03 && sz < 0.15 && S.v.y <= 0.05) { fmReset(); S.thr = 0; _rc.t = 0; return [0, 0]; }   // on the ground: motors idle until you climb
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
-  const kd = (CD1 + CD2 * S.v.length()) / MASS;   // drag the craft feels at this speed
+  const kd = PM.drag * (CD1 + CD2 * S.v.length()) / MASS;   // drag the craft feels at this speed
   const moving = Math.abs(_rc.p) > 0.05 || Math.abs(_rc.r) > 0.05, climbing = Math.abs(sz) > 0.08;
-  let vx = 0, vz = 0, vy = 0;
-  if (moving) { FM.hold = null; vx = 24 * (_rc.p * fx + _rc.r * rx); vz = 24 * (_rc.p * fz + _rc.r * rz); }
-  else { if (!FM.hold && Math.hypot(S.v.x, S.v.z) < 0.4) FM.hold = S.p.clone().addScaledVector(S.v, 1 / 4.5).setY(0);   // nearly stopped: lock the spot where it will come to rest
-    if (FM.hold) { vx = clamp(1.2 * (FM.hold.x - S.p.x), -3, 3); vz = clamp(1.2 * (FM.hold.z - S.p.z), -3, 3); } }
-  if (climbing) { FM.alt = null; vy = sz > 0 ? 15 * sz : 8 * sz; if (sz < 0 && agl < 12) vy = Math.max(vy, -0.8 - 0.75 * agl); }   // slows down to land
-  else { if (FM.alt === null && Math.abs(S.v.y) < 0.3) FM.alt = S.p.y + S.v.y / 5;   // stopped climbing: lock the height where it comes to rest
-    if (FM.alt !== null) vy = clamp(1.5 * (FM.alt - S.p.y), -2, 2); }
-  const ex = vx - S.v.x, ez = vz - S.v.z, ey = vy - S.v.y;
-  if (FM.hold) { FM.ix = clamp(FM.ix + 0.8 * ex * dt, -4, 4); FM.iz = clamp(FM.iz + 0.8 * ez * dt, -4, 4); }   // wind trim, learned only once it has stopped and is holding
+  if (!FM.hold && FM.alt === null && agl < 0.3 && !moving && S.v.y >= 0) { FM.lift = true; FM.hold = S.p.clone().setY(0); }   // lifting off: lock the spot at once
+  if (FM.lift && (agl > 1.5 || moving)) FM.lift = false;   // it lifts off level, then holds the spot
+  const fe = 1 - Math.exp(-dt / 0.12);   // the wanted acceleration eases in and out (limits the jerk)
+  // horizontal: stick → wanted speed; the set-point moves toward it with limited acceleration, so the tilt changes gently
+  let tx = 0, tz = 0;
+  if (moving) { FM.hold = null; tx = PM.vmax * (_rc.p * fx + _rc.r * rx); tz = PM.vmax * (_rc.p * fz + _rc.r * rz);
+    const m = Math.hypot(tx, tz); if (m > PM.vmax) { tx *= PM.vmax / m; tz *= PM.vmax / m; } }
+  if (FM.hold) { FM.vc.x = clamp(1.0 * (FM.hold.x - S.p.x), -2, 2); FM.vc.z = clamp(1.0 * (FM.hold.z - S.p.z), -2, 2); FM.ac.x = FM.ac.z = 0; }
+  else { let adx = 2 * (tx - FM.vc.x), adz = 2 * (tz - FM.vc.z); const amax = moving ? PM.acc : PM.dec, am = Math.hypot(adx, adz); if (am > amax) { adx *= amax / am; adz *= amax / am; }
+    FM.ac.x += (adx - FM.ac.x) * fe; FM.ac.z += (adz - FM.ac.z) * fe; FM.vc.x += FM.ac.x * dt; FM.vc.z += FM.ac.z * dt;
+    if (!moving && Math.hypot(FM.vc.x, FM.vc.z) < 0.1 && Math.hypot(S.v.x, S.v.z) < 0.4) FM.hold = S.p.clone().addScaledVector(S.v, 1 / 3).setY(0); }   // stopped: hold the spot where it comes to rest
+  // vertical: the same for the climb speed; let go and it locks the height where it stops
+  let ty = 0;
+  if (climbing) { FM.alt = null; ty = sz > 0 ? PM.up * sz : PM.down * sz; if (sz < 0 && agl < 10) ty = Math.max(ty, -0.6 - 0.45 * agl); }   // slows down to land
+  if (FM.alt !== null) { FM.vcy = clamp(1.2 * (FM.alt - S.p.y), -2, 2); FM.acy = 0; }
+  else { const al = Math.abs(ty) < Math.abs(FM.vcy) || ty * FM.vcy < 0 ? 6.5 : 4, ad = clamp(3 * (ty - FM.vcy), -al, al); FM.acy += (ad - FM.acy) * (1 - Math.exp(-dt / 0.06)); FM.vcy += FM.acy * dt;   // stops a climb firmly
+    if (!climbing && Math.abs(FM.vcy) < 0.1 && Math.abs(S.v.y) < 0.3) FM.alt = S.p.y + S.v.y / 4; }
+  const ex = FM.vc.x - S.v.x, ez = FM.vc.z - S.v.z, ey = FM.vcy - S.v.y;
+  if (FM.hold && !FM.lift) { FM.ix = clamp(FM.ix + 0.8 * ex * dt, -4, 4); FM.iz = clamp(FM.iz + 0.8 * ez * dt, -4, 4); }   // wind trim, learned only once it has stopped and is holding
   if (FM.alt !== null) FM.ia = clamp(FM.ia + 1.2 * ey * dt, -3, 3);
-  let ax = 4.5 * ex + FM.ix + kd * S.v.x, az = 4.5 * ez + FM.iz + kd * S.v.z; const up = clamp(G + 6 * ey + FM.ia + kd * S.v.y, 0.3 * G, 4 * G);   // never below 30 % of hover thrust, so stopping a climb can't make it lurch
-  const lim = up * Math.tan(1.13), ah = Math.hypot(ax, az); if (ah > lim) { ax *= lim / ah; az *= lim / ah; }
+  let ax = 3 * ex + FM.ac.x + FM.ix + kd * S.v.x, az = 3 * ez + FM.ac.z + FM.iz + kd * S.v.z;
+  const up = clamp(G + 4 * ey + FM.acy + FM.ia + kd * S.v.y, 0.3 * G, 2.5 * G);   // never below 30 % of hover thrust, so the motors keep enough grip to hold it level
+  if (FM.lift) ax = az = 0;   // level lift-off
+  const upT = Math.max(up, 0.8 * G);   // tilt is worked out against at least 80 % of hover thrust, so easing off the climb never makes it lurch sideways
+  const lim = upT * Math.tan(PM.tilt), ah = Math.hypot(ax, az); if (ah > lim) { ax *= lim / ah; az *= lim / ah; }
   const vf = S.soc > 0 ? (S.volt / 25.2) ** 2 : 0.15;
   S.thr = clamp(Math.sqrt(MASS * Math.hypot(ax, up, az) / (4 * FMAX * vf)), 0, 1); _rc.t = S.thr;
-  return [-Math.atan2(ax * fx + az * fz, up), -Math.atan2(ax * rx + az * rz, up)]; }
+  return [-Math.atan2(ax * fx + az * fz, upT), -Math.atan2(ax * rx + az * rz, upT)]; }
 let CHASE_K = 1, flying = false, camMode = 'chase', studioCam = null, emptyWarned = false;
 
 /* ================================================================ REALISM: damage, wind, sensor noise, latency
@@ -3111,7 +3137,7 @@ const PROP_NAME = ['FR', 'BR', 'FL', 'BL'];   // motor index → position
 const REAL = { on: true, rc: 0.012, video: 0.028 };
 const WIND = { level: 1, LV: [{ n: 'CALM', mean: 0, sig: 0, gust: 0 }, { n: 'LIGHT', mean: 3, sig: 0.6, gust: 1.5 }, { n: 'BREEZY', mean: 6, sig: 1.3, gust: 3.5 }, { n: 'GUSTY', mean: 8, sig: 2.6, gust: 6 }],
   dir: 0.6, t: V(), W: V(), gT: 3, gD: 1.6, gP: 9, gA: 0 };
-const EST = { q: new THREE.Quaternion(), g: V(), bias: V(), ib: V(), aW: V(), vPrev: V() };
+const EST = { q: new THREE.Quaternion(), g: V(), bias: V(), ib: V(), aW: V(), vPrev: V(), aL: V(), _a: V() };
 const RCBUF = []; const _rc = { t: 0, r: 0, p: 0, y: 0 }, _hv = V(), _va = V(), _fb = V(), _ue = V(), _qi = new THREE.Quaternion();
 const gauss = () => { let u = 0; while (!u) u = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * Math.random()); };
 const propEff = i => DMG.prop[i] >= 1 ? 0 : 1 - 0.75 * Math.pow(DMG.prop[i], 1.5);   // a chipped blade loses lift
@@ -3143,16 +3169,18 @@ function sensorStep(dt) {
   EST.g.x += (S.w.x + EST.bias.x + gs * gauss() - EST.g.x) * a; EST.g.y += (S.w.y + EST.bias.y + gs * gauss() - EST.g.y) * a; EST.g.z += (S.w.z + EST.bias.z + gs * gauss() - EST.g.z) * a;
   // accelerometer: specific force (everything but gravity) in body axes
   _fb.set(EST.aW.x, EST.aW.y + G, EST.aW.z).applyQuaternion(_qi.copy(S.q).invert()); _fb.x += as * gauss(); _fb.y += as * gauss(); _fb.z += as * gauss();
+  EST.aL.lerp(EST.aW, 1 - Math.exp(-dt / 0.05));   // Position mode: GPS-aided, the known acceleration is taken out so only gravity is left
+  if (FM.pos) _fb.sub(EST._a.copy(EST.aL).applyQuaternion(_qi.copy(EST.q).invert()));
   const fl = _fb.length(); let cx = 0, cy = 0, cz = 0;
   if (fl > 0.8 * G && fl < 1.2 * G) {   // trust it only when it reads close to 1 g
     _fb.multiplyScalar(1 / fl); _ue.set(0, 1, 0).applyQuaternion(_qi.copy(EST.q).invert());   // estimated "up" in body axes
     cx = _fb.y * _ue.z - _fb.z * _ue.y; cy = _fb.z * _ue.x - _fb.x * _ue.z; cz = _fb.x * _ue.y - _fb.y * _ue.x;   // error = measured × estimated
     EST.ib.x += 0.02 * cx * dt; EST.ib.y += 0.02 * cy * dt; EST.ib.z += 0.02 * cz * dt; }
-  const KP = 0.25, wx = EST.g.x + KP * cx + EST.ib.x, wy = EST.g.y + KP * cy + EST.ib.y, wz = EST.g.z + KP * cz + EST.ib.z;   // Betaflight-like gain: lean on the gyro
+  const KP = FM.pos ? 1 : 0.25, wx = EST.g.x + KP * cx + EST.ib.x, wy = EST.g.y + KP * cy + EST.ib.y, wz = EST.g.z + KP * cz + EST.ib.z;   // Betaflight-like gain: lean on the gyro
   _qw.copy(EST.q).multiply(_qt.set(wx, wy, wz, 0));
   EST.q.set(EST.q.x + 0.5 * dt * _qw.x, EST.q.y + 0.5 * dt * _qw.y, EST.q.z + 0.5 * dt * _qw.z, EST.q.w + 0.5 * dt * _qw.w).normalize(); }
 function resetRealism() { DMG.prop.fill(0); DMG.frame = 0; DMG.bend.set(0, 0, 0); spin.forEach(s => (s.g.visible = true));
-  EST.q.copy(S.q); EST.g.set(0, 0, 0); EST.ib.set(0, 0, 0); EST.aW.set(0, 0, 0); EST.bias.set(gauss(), gauss(), gauss()).multiplyScalar(0.002);   // what is left after the gyro calibrates at arming
+  EST.q.copy(S.q); EST.g.set(0, 0, 0); EST.ib.set(0, 0, 0); EST.aW.set(0, 0, 0); EST.aL.set(0, 0, 0); EST.bias.set(gauss(), gauss(), gauss()).multiplyScalar(0.002);   // what is left after the gyro calibrates at arming
   RCBUF.length = 0; WIND.t.set(0, 0, 0); WIND.dir = Math.random() * TAU; WIND.gT = 3; WIND.gP = 9; }
 
 function crash(why) { if (S.crashed) return; S.crashed = true; S.w.x += (Math.random() - .5) * 14; S.w.y += (Math.random() - .5) * 6; S.w.z += (Math.random() - .5) * 14; showMsg(why + ' — press R to reset', 0); }
@@ -3183,7 +3211,7 @@ function step(dt) {
   // keyboard or the on-screen sticks (a dragged stick wins over the keys)
   S.st.r += ((PAD.r.active ? PAD.r.x : (K.ArrowRight ? 1 : 0) - (K.ArrowLeft ? 1 : 0)) - S.st.r) * ks;
   S.st.p += ((PAD.r.active ? PAD.r.y : (K.ArrowUp ? 1 : 0) - (K.ArrowDown ? 1 : 0)) - S.st.p) * ks;
-  S.st.y += ((PAD.l.active ? -PAD.l.x : (K.KeyA ? 1 : 0) - (K.KeyD ? 1 : 0)) - S.st.y) * ks;
+  S.st.y += ((PAD.l.active ? -PAD.l.x : (K.KeyA ? 1 : 0) - (K.KeyD ? 1 : 0)) - S.st.y) * (FM.pos ? 1 - Math.exp(-dt / 0.2) : ks);   // Position mode: turning eases in and out
   S.st.z = (S.st.z || 0) + ((PAD.l.active ? PAD.l.thr * 2 - 1 : (K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0)) - (S.st.z || 0)) * ks;   // Position mode: climb stick, springs to centre
   if (!FM.pos) {
   if (PAD.l.active) S.thr += (PAD.l.thr - S.thr) * (1 - Math.exp(-dt / 0.05));
@@ -3202,7 +3230,7 @@ function step(dt) {
   _qd.setFromEuler(_e.set(tP, yaw, tR, 'YXZ'));
   _qe.copy(EST.q).invert().multiply(_qd); if (_qe.w < 0) _qe.set(-_qe.x, -_qe.y, -_qe.z, -_qe.w);
   const sn = Math.hypot(_qe.x, _qe.y, _qe.z), kk = sn > 1e-7 ? 2 * Math.atan2(sn, _qe.w) / sn : 2;
-  const wdx = clamp(7 * _qe.x * kk, -12, 12), wdz = clamp(7 * _qe.z * kk, -12, 12), wdy = _rc.y * 3.5;
+  const wdx = clamp(7 * _qe.x * kk, -12, 12), wdz = clamp(7 * _qe.z * kk, -12, 12), wdy = _rc.y * (FM.pos ? PM.yaw : 3.5);
   const tx = IX * 28 * (wdx - EST.g.x), ty = IY * 14 * (wdy - EST.g.y), tz = IZ * 28 * (wdz - EST.g.z);
 
   // mixer + motors
@@ -3224,7 +3252,7 @@ function step(dt) {
   // translation: thrust along body up, gravity, air drag
   _u.set(0, 1, 0).applyQuaternion(S.q);
   _va.copy(S.v).sub(WIND.W);   // drag acts on the airspeed, so wind pushes the craft
-  const sp = S.v.length(), asp = _va.length(), dk = (CD1 + CD2 * asp) / MASS;
+  const sp = S.v.length(), asp = _va.length(), dk = (FM.pos ? PM.drag : 1) * (CD1 + CD2 * asp) / MASS;
   EST.vPrev.copy(S.v);
   S.v.x += (_u.x * Ft / MASS - dk * _va.x) * dt;
   S.v.y += (_u.y * Ft / MASS - G - dk * _va.y) * dt;
@@ -3562,10 +3590,14 @@ window.__show = { applyBuild: id => applyBuild(BUILDS.find(b => b.id === id)), M
 
 // ---------------------------------------------------------------- switching between the studio and flying
 const studioLights = [floor, key, fill, hemi];
+const STUDIO_HID = [];   // lesson models hidden while flying (they are in millimetres: hundreds of metres across in the flight world)
 function setFly(on) {
+  const wasFlying = flying;
   if (on) { resetExplode(); setView('show', true); }
   flying = on; document.body.classList.toggle('flying', on); $('flyBtn').textContent = on ? 'Exit flight' : 'Fly';
   flyWorld.visible = on; studioLights.forEach(o => (o.visible = !on));
+  if (on && !wasFlying) { STUDIO_HID.length = 0; scene.children.forEach(o => { if (o === craft || o === flyWorld || !o.visible) return; let d = false; o.traverse(c => { if (c.isMesh || c.isLine || c.isPoints || c.isSprite) d = true; }); if (d) { o.visible = false; STUDIO_HID.push(o); } }); }
+  if (!on && wasFlying) { STUDIO_HID.forEach(o => (o.visible = true)); STUDIO_HID.length = 0; }
   if (on && !ENV) setEnv('city');
   scene.background = on ? ENV.sky : new THREE.Color(window.__studioBg || BG); scene.fog = on ? ENV.fog : fogStudio; scene.environment = on ? (ENV.envMap || studioEnv) : studioEnv; renderer.toneMappingExposure = on ? ENV.exposure : 1.0;
   controls.enabled = !on; clearTimeout(resumeTimer); controls.autoRotate = !on;
@@ -4111,10 +4143,10 @@ const DB = (() => {
 })();
 
 // ---------------------------------------------------------------- loop
-const clock = new THREE.Clock(), H_STEP = 1 / 240, grassClock = { t: 0, n: 0 };
+const clock = new THREE.Clock(), H_STEP = 1 / 240, grassClock = { t: 0, n: 0 }, PR = { t: 0, n: 0 };
 let acc = 0;
 renderer.setAnimationLoop(() => {
-  const dt = Math.min(clock.getDelta(), 0.1);
+  const rawDt = clock.getDelta(), dt = Math.min(rawDt, 0.05);
   if (flying) {
     acc += dt; while (acc >= H_STEP) { step(H_STEP); acc -= H_STEP; }
     craft.position.copy(S.p); craft.quaternion.copy(S.q); craft.updateMatrixWorld(true);
@@ -4131,6 +4163,11 @@ renderer.setAnimationLoop(() => {
       const off = Math.max(0, agl) / _u.y; emit(n, S.p.x - _u.x * off, groundAt(S.p.x - _u.x * off, S.p.z - _u.z * off), S.p.z - _u.z * off, str, S.v.x, S.v.z); }
     updateWash(dt);
     sun.position.copy(S.p).addScaledVector(ENV.sunDir || SUN_DIR, ENV.shadow ? 450 : 120); sun.target.position.copy(S.p);
+    if ((ENV.shadowMap || 2048) > 2048) { const big = sun.shadow.mapSize.x > 2048, want = agl > (big ? 40 : 30) ? 2048 : ENV.shadowMap;   // lighter shadow map when high up
+      if (sun.shadow.mapSize.x !== want) { sun.shadow.mapSize.set(want, want); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } }
+    // keep it smooth on big high-resolution screens: if frames keep running long, draw fewer pixels (never below 1×)
+    if (!window.__noAdapt && rawDt < 0.25) { PR.t += rawDt; PR.n++; if (PR.t > 2) { const pr = renderer.getPixelRatio();
+      if (PR.t / PR.n > 1 / 45 && pr > 1) renderer.setPixelRatio(Math.max(1, pr - 0.25)); PR.t = PR.n = 0; } }
     updateCam(dt); if (window.__camOverride) window.__camOverride(camera, S);
     if (ENV.update) ENV.update(dt, camera.position);
     if (ENV.captureEnv && !ENV.envMap) captureEnvMap(ENV);
@@ -4141,6 +4178,7 @@ renderer.setAnimationLoop(() => {
     renderer.getDrawingBufferSize(_v2); wMat.uniforms.uScale.value = _v2.y / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
     updateHUD(); drawSticks();
   } else {
+    PR.t = PR.n = 0; if (renderer.getPixelRatio() !== Math.min(devicePixelRatio, 2)) renderer.setPixelRatio(Math.min(devicePixelRatio, 2));   // full resolution again off the flight
     spin.forEach(s => (s.g.rotation.y += s.sign * 2.2 * dt));
     stepExplode(dt);
     DB.tick(dt);
