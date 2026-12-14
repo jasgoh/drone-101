@@ -3063,7 +3063,7 @@ const K = {};
    M switches to ANGLE mode: still self-levelling, but you hold the height with the throttle and nothing stops the drift. */
 const PM = { vmax: 25, up: 12, down: 10, tilt: THREE.MathUtils.degToRad(25), tau: 0.25, acc: 40, accY: 30, assist: 40, yaw: 1.75, drag: 0.13 };
 const FM = { pos: true, hold: null, alt: null, ix: 0, iz: 0, ia: 0, homeY: 0, vc: V(), ac: V(), vcy: 0, acy: 0, lift: false, aw: V(), on: false };
-const BAT_LIFE = 1.25;   // battery endurance factor (1 = original)
+const BAT_LIFE = 2.5;   // battery endurance factor (1 = original; doubled from 1.25)
 document.getElementById('modeTxt')?.parentElement.addEventListener('click', () => setFlightMode(!FM.pos));
 // cameras: locked to the drone (no lag, so it never looks as if the drone is pulled back); only turning is smoothed
 let camYaw = null, camPull = 1;
