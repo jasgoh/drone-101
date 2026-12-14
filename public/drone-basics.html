@@ -3638,7 +3638,7 @@ addEventListener('keyup', e => { K[e.code] = false; });
 addEventListener('blur', () => Object.keys(K).forEach(k => (K[k] = false)));
 
 // ================================================================ DRONE BASICS: the Lab 101 guide rebuilt in the Mark5 studio style
-/* Seven sections and their steps, text and controls are the Lab 101 "Drone basics" guide's; every number on screen is worked
+/* Eight sections (Flight modes was added after How it moves); their steps, text and controls follow the Lab 101 "Drone basics" guide; every number on screen is worked
    out by the same teaching models that guide uses (lift curve, prop thrust table, stick mixer, battery maths). */
 const DB = (() => {
   const H = document.documentElement; H.classList.add('db');
@@ -4684,7 +4684,172 @@ const DB = (() => {
         if (tx.textContent !== msg) tx.textContent = msg; tx.classList.toggle('lvl', lv); } }
     return me; })());
 
-  // ---------- 7. Flight time
+  // ---------- 7. Flight modes: what the sticks ask for in Acro, Horizon, Angle, Altitude hold and Position
+  /* A teaching model of the Mark5, slowed down to watch (gravity is scaled down; distances are the model's own millimetres).
+     The flight controller turns the same four sticks into different requests: a spin rate (Acro), a tilt angle (Angle), a mix of
+     the two (Horizon), a climb speed (Altitude hold) and a speed over the ground (Position). Thrust always points along the drone's
+     own "up", so a tilt pushes it along, and the air drags on its speed through the air, so wind carries it away unless the
+     flight controller knows where it is (GPS) and leans against it. */
+  SECTIONS.push((() => {
+    const GV = 1500, KH = 1.1, KV = 1.6;                       // scaled gravity (mm/s²); air drag across and up/down (per second)
+    const TMAX = rad(40), RATE = rad(300), YAWR = rad(110);    // Angle tilt limit, Acro spin rate, yaw rate
+    const VMAX = 650, AMAX = 900, PTILT = rad(30), VZ = 340;   // Position: top speed, braking, tilt limit; climb speed
+    const ALT0 = 230, ALT_MAX = 560, WIND = 230, CELL = 100;   // start height, ceiling, wind speed (mm/s), floor grid cell
+    const MANUAL = { acro: 1, horizon: 1, angle: 1 };          // modes where the throttle is the power and stays where you leave it
+    const MODES = {
+      acro: { name: 'Acro (rate)', stick: 'spin rate', go: 'stays tilted', thr: 'power, stays put', sens: 'gyro', use: 'FPV freestyle, racing', lv: 0, ht: 0, ps: 0 },
+      horizon: { name: 'Horizon', stick: 'tilt; spin at full', go: 'levels, drifts', thr: 'power, stays put', sens: 'gyro + accelerometer', use: 'learning flips', lv: 1, ht: 0, ps: 0 },
+      angle: { name: 'Angle (self-level)', stick: 'tilt angle', go: 'levels, drifts', thr: 'power, stays put', sens: 'gyro + accelerometer', use: 'learning FPV', lv: 1, ht: 0, ps: 0 },
+      alt: { name: 'Altitude hold', stick: 'tilt angle', go: 'levels, holds height', thr: 'climb speed', sens: '+ barometer', use: 'no GPS (DJI ATTI)', lv: 1, ht: 1, ps: 0 },
+      pos: { name: 'Position (GPS)', stick: 'speed over ground', go: 'stops, holds its spot', thr: 'climb speed', sens: '+ GPS', use: 'filming, beginners', lv: 1, ht: 1, ps: 1 } };
+    const ORDER = [['acro', 'Acro'], ['horizon', 'Horizon'], ['angle', 'Angle'], ['alt', 'Altitude hold'], ['pos', 'Position']];
+    const MID = { thr: 50, yaw: 0, pit: 0, rol: 0 }, st = { mode: 'pos', wind: 0, ...MID }, held = {}, SPRING_MS = 350;
+    const s = { p: V(0, ALT0, 0), v: V(0, 0, 0), q: new THREE.Quaternion(), yawH: 0, T: GV, hold: null, alt: ALT0, landed: false, crashed: false, t: 0 };
+    const _u = V(0, 0, 0), _a = V(0, 0, 0), _w = V(0, 0, 0), _qd = new THREE.Quaternion(), _dq = new THREE.Quaternion(), _eu = new THREE.Euler(0, 0, 0, 'YXZ');
+    const AX = V(1, 0, 0), AY = V(0, 1, 0), AZ = V(0, 0, 1);
+    const MIX = [[1, 1, -1], [-1, 1, 1], [1, -1, 1], [-1, -1, -1]], SPIN_OF = [2, 0, 1, 3];   // motors 1–4 (front left CW …) and their props on the Mark5
+    let gridTex = null, fromPad = false, upHooked = false, out = [.5, .5, .5, .5], rateIn = [0, 0, 0];
+    // the take-off spot: a pad on the floor, so you can see how far each mode drifts
+    const pad = new THREE.Mesh(new THREE.CircleGeometry(110, 48), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: canvasTex(256, 256, (c, w, h) => {
+      c.clearRect(0, 0, w, h); c.fillStyle = 'rgba(246,176,39,.7)'; c.beginPath(); c.arc(w / 2, h / 2, w / 2 - 4, 0, TAU); c.fill(); c.lineWidth = 8; c.strokeStyle = '#111317'; c.stroke();
+      c.fillStyle = '#111317'; c.font = '900 150px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('H', w / 2, h / 2 + 8); }).tex }));
+    pad.rotation.x = -PI / 2; pad.position.y = 0.8; pad.renderOrder = 2; pad.visible = false; pad.userData.noInk = true; scene.add(pad);
+    const windArrow = arrowMesh(AIRC, 4); windArrow.visible = false; scene.add(windArrow);
+    const fmt = { thr: v => v.toFixed(0) + ' %', yaw: v => (v > 0 ? 'right ' : v < 0 ? 'left ' : '') + Math.abs(v).toFixed(0), pit: v => (v > 0 ? 'forward ' : v < 0 ? 'back ' : '') + Math.abs(v).toFixed(0), rol: v => (v > 0 ? 'right ' : v < 0 ? 'left ' : '') + Math.abs(v).toFixed(0) };
+    const headingOf = q => { _eu.setFromQuaternion(q, 'YXZ'); return -_eu.y; };
+    const tiltOf = q => Math.acos(clamp(_u.set(0, 1, 0).applyQuaternion(q).y, -1, 1));
+    const syncSliders = () => { const c = $d('dbctl'); if (!c) return; for (const k in MID) { const r = c.querySelector(`input[data-k="${k}"]`), o = c.querySelector(`b[data-o="${k}"]`), v = Math.round(st[k]); if (r && +r.value !== v) r.value = v; if (o) o.textContent = fmt[k](v); } };
+    function home() { Object.assign(st, MID); for (const k in held) delete held[k];
+      s.p.set(0, ALT0, 0); s.v.set(0, 0, 0); s.q.identity(); s.yawH = 0; s.T = GV; s.hold = null; s.alt = ALT0; s.landed = s.crashed = false; floor.position.set(0, 0, 0); syncSliders(); }
+    function setMode(m) { st.mode = m; s.yawH = headingOf(s.q); s.hold = null; s.alt = s.p.y; if (!MANUAL[m]) st.thr = 50;   // the climb stick springs to the middle
+      else if (!s.landed) st.thr = 50; syncSliders(); }
+    // one small physics step
+    function stepModel(h, e) {
+      const m = st.mode, pit = e.pit / 100, rol = e.rol / 100, yw = e.yaw / 100, up = (e.thr - 50) / 50, sticks = Math.abs(pit) > 0.04 || Math.abs(rol) > 0.04;
+      _w.set(st.wind ? WIND * (1 + 0.18 * Math.sin(s.t * 0.9) + 0.08 * Math.sin(s.t * 2.3)) : 0, 0, 0);
+      if (s.crashed) { s.v.set(0, 0, 0); s.T = 0; _eu.setFromQuaternion(s.q, 'YXZ'); const inv = _u.set(0, 1, 0).applyQuaternion(s.q).y < 0;
+        _qd.setFromEuler(_eu.set(inv ? PI : 0, _eu.y, 0, 'YXZ')); s.q.slerp(_qd, 1 - Math.exp(-h * 6)); s.p.y = Math.max(0, s.p.y - 600 * h); return; }
+      // attitude: Acro (and Horizon at full stick) turns at the rate the stick asks; the others steer to the tilt they ask for
+      const flip = m === 'acro' || (m === 'horizon' && Math.max(Math.abs(pit), Math.abs(rol)) > 0.8);
+      if (s.landed && !flip) { _qd.setFromEuler(_eu.set(0, -s.yawH, 0, 'YXZ')); s.q.slerp(_qd, 1 - Math.exp(-h * 10)); }
+      else if (flip) { rateIn = [pit, rol, yw];
+        s.q.multiply(_dq.setFromAxisAngle(AX, -pit * RATE * h)).multiply(_dq.setFromAxisAngle(AZ, -rol * RATE * h)).multiply(_dq.setFromAxisAngle(AY, -yw * YAWR * h)).normalize(); s.yawH = headingOf(s.q); }
+      else { rateIn = [0, 0, yw]; s.yawH += yw * YAWR * h; let pt, rt;
+        if (m === 'pos') { // the speed it wants over the ground, in the drone's own frame; centred = brake, then hold this spot
+          const fx = Math.sin(s.yawH), fz = -Math.cos(s.yawH), rx = Math.cos(s.yawH), rz = Math.sin(s.yawH); let vx = 0, vz = 0;
+          if (sticks) { s.hold = null; vx = (pit * fx + rol * rx) * VMAX; vz = (pit * fz + rol * rz) * VMAX; }
+          else { if (!s.hold && Math.hypot(s.v.x, s.v.z) < 40) s.hold = s.p.clone();
+            if (s.hold) { vx = 2 * (s.hold.x - s.p.x); vz = 2 * (s.hold.z - s.p.z); const k = Math.hypot(vx, vz); if (k > 300) { vx *= 300 / k; vz *= 300 / k; } } }
+          let ax = 3 * (vx - s.v.x), az = 3 * (vz - s.v.z); const am = Math.hypot(ax, az); if (am > AMAX) { ax *= AMAX / am; az *= AMAX / am; }
+          ax += KH * (s.v.x - _w.x); az += KH * (s.v.z - _w.z);   // plus what it takes to beat the drag and the wind: it leans into the wind
+          const am2 = Math.hypot(ax, az), tl = Math.min(PTILT, Math.atan2(am2, GV)), dx = am2 > 1e-6 ? ax / am2 : 0, dz = am2 > 1e-6 ? az / am2 : 0;
+          pt = tl * (dx * fx + dz * fz); rt = tl * (dx * rx + dz * rz); }
+        else { const lim = m === 'horizon' ? 0.8 : 1; pt = clamp(pit / lim, -1, 1) * TMAX; rt = clamp(rol / lim, -1, 1) * TMAX; }
+        _qd.setFromEuler(_eu.set(-pt, -s.yawH, -rt, 'YXZ')); s.q.slerp(_qd, 1 - Math.exp(-h / 0.07)); }
+      _u.set(0, 1, 0).applyQuaternion(s.q);
+      // thrust: the throttle is the power (manual modes), or the flight controller sets it to climb at the speed the stick asks
+      if (MANUAL[m]) s.T = (e.thr / 50) * GV;
+      else { let vzt;
+        if (Math.abs(up) > 0.04) { s.alt = null; vzt = up * VZ; } else { if (s.alt === null) s.alt = s.p.y + s.v.y * 0.2; vzt = clamp(2.5 * (s.alt - s.p.y), -VZ, VZ); }
+        if (vzt < 0 && s.p.y < 120) vzt = Math.max(vzt, -60 - s.p.y * 0.9);   // slows down to land
+        s.T = s.landed && up <= 0.04 ? 0 : clamp((5 * (vzt - s.v.y) + GV + KV * s.v.y) / Math.max(0.35, _u.y), 0.15 * GV, 2.2 * GV); }
+      if (s.landed) { if (s.T * _u.y > GV * 1.02) s.landed = false; else { s.v.set(0, 0, 0); s.p.y = 0; return; } }
+      // forces: thrust along the drone's up, gravity, and air drag on the speed through the air
+      _a.copy(_u).multiplyScalar(s.T); _a.y -= GV; _a.x -= KH * (s.v.x - _w.x); _a.z -= KH * (s.v.z - _w.z); _a.y -= KV * s.v.y;
+      s.v.addScaledVector(_a, h); s.p.addScaledVector(s.v, h);
+      if (s.p.y > ALT_MAX) { s.p.y = ALT_MAX; s.v.y = Math.min(0, s.v.y); }
+      if (s.p.y <= 0) { const hit = -s.v.y; s.p.y = 0; if (tiltOf(s.q) > rad(35) || hit > 900) s.crashed = true; else { s.landed = true; s.alt = 0; s.hold = null; } s.v.set(0, 0, 0); } }
+    const me = { id: 'modes', name: 'Flight modes', desc: 'Acro, Angle, Position', st, fmt,
+      steps: [
+        ['A flight mode decides what the sticks mean', 'The flight controller reads the sticks and decides what you are asking for: a spin rate, a tilt angle or a speed. That choice is the flight mode. It also sets what the drone holds by itself when you let go.||Try: pick a mode at the top, push pitch, then let go.', { mode: 'pos', wind: 0 }],
+        ['Acro: you fly every angle', 'In Acro (Rate) mode a stick sets how fast the drone rotates. Let go and it stops rotating but stays tilted, so it keeps flying that way. Hold the stick and it flips right over. FPV pilots fly like this, using only the gyro.||Try: tap pitch forward, then hold roll for a flip.', { mode: 'acro', wind: 0 }],
+        ['Angle: it levels itself', 'In Angle (self-level) mode the stick sets the tilt, here up to 40°. Let go and it levels itself, using the accelerometer to find down. But it keeps gliding, and the throttle stays where you leave it, so you hold the height.||Try: tilt forward, then let go.', { mode: 'angle', wind: 0 }],
+        ['Horizon: levels, but can flip', 'Horizon mixes the two. Near the middle the stick sets a tilt and it levels itself, like Angle. At full stick it rotates like Acro and can flip, then levels again when you let go.||Try: push roll all the way, then let go.', { mode: 'horizon', wind: 0 }],
+        ['Alt hold: keeps its height', 'A barometer (an air-pressure sensor) holds the height: the throttle springs to the middle and sets a climb speed. Nothing knows where it is, so it still drifts. DJI drones switch to this (ATTI mode) without GPS.||Try: with the wind on, let go of every stick.', { mode: 'alt', wind: 1 }],
+        ['Position: it holds its spot', 'With GPS (or a downward camera indoors) it knows where it is. The sticks set a speed over the ground. Let go and it brakes, then holds its spot and height, leaning into the wind. This is DJI Normal mode, and Position mode in Fly it.||Try: with the wind on, fly off, then let go.', { mode: 'pos', wind: 1 }],
+        ['Which mode when?', 'Learning or filming: Position. No GPS, or indoors: Altitude hold, ready to steer against the drift. Learning FPV: Angle, then Horizon, then Acro. DJI Cine and Sport are Position mode with gentler or faster limits.||Try: Fly it for real, and press M in flight to swap Position and Angle.', { mode: 'pos', wind: 0 }]],
+      apply(p) { Object.assign(st, p); home(); setMode(st.mode); },
+      set(kk, v) { if (kk === 'mode') setMode(v); else if (kk === 'wind') st.wind = v; else if (kk === 'centre') home();
+        else if (kk === 'real') { setFlightMode(st.mode === 'pos'); window.__dbFly(true); }
+        else { st[kk] = v; if (held[kk] !== Infinity) held[kk] = performance.now(); } },
+      enter() { home(); craft.visible = true; craft.quaternion.identity(); pad.visible = true;
+        camGoal = { r: 1700, phi: rad(64), y: 0, top: false, theta: 0, follow: true }; controls.target.set(0, ALT0 * 0.5 - 25, 0);
+        if (!gridTex) { gridTex = canvasTex(256, 256, (c, w, h) => { c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h); c.strokeStyle = 'rgba(17,19,23,.10)'; c.lineWidth = 2; c.strokeRect(0, 0, w, h); c.strokeStyle = 'rgba(17,19,23,.05)'; c.lineWidth = 1; c.beginPath(); c.moveTo(w / 2, 0); c.lineTo(w / 2, h); c.moveTo(0, h / 2); c.lineTo(w, h / 2); c.stroke(); }).tex;
+          gridTex.wrapS = gridTex.wrapT = THREE.RepeatWrapping; gridTex.repeat.set(80, 80); }
+        floor.material.map = gridTex; floor.material.needsUpdate = true; },
+      leave() { craft.visible = false; craft.position.set(0, FOOT_MM, 0); craft.quaternion.identity(); pad.visible = false; windArrow.visible = false;
+        floor.material.map = null; floor.material.needsUpdate = true; floor.position.set(0, 0, 0); if (!flying) document.body.appendChild($d('keys')); },
+      top: () => pills('mode', ORDER, st.mode) + pills('wind', [[0, 'No wind'], [1, 'Wind']], st.wind),
+      ctl: () => `<div class="radio" id="dbRadio"></div><div class="hz"><canvas id="dbHorizon" width="300" height="300"></canvas><div id="dbHzTxt">level</div></div><div style="display:grid;gap:6px">${slider('thr', 'throttle', st.thr, 0, 100, 1, fmt.thr)}${slider('yaw', 'yaw', st.yaw, -100, 100, 1, fmt.yaw)}${slider('pit', 'pitch', st.pit, -100, 100, 1, fmt.pit)}${slider('rol', 'roll', st.rol, -100, 100, 1, fmt.rol)}
+        <div class="pills" style="justify-self:start"><button data-k="centre" data-v="1">Reset drone</button>${st.mode === 'pos' || st.mode === 'angle' ? `<button data-k="real" data-v="1">Fly it in ${st.mode === 'pos' ? 'Position' : 'Angle'} mode →</button>` : ''}</div></div>`,
+      afterCtl(c) { const r = c.querySelector('#dbRadio'); if (r && !flying) r.appendChild($d('keys'));
+        c.querySelectorAll('input[type=range][data-k]').forEach(el => el.addEventListener('pointerdown', () => (held[el.dataset.k] = Infinity)));
+        if (!upHooked) { upHooked = true; const up = () => { for (const k in held) if (held[k] === Infinity) held[k] = 0; };
+          addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true); addEventListener('blur', up); } },
+      specs() { return [[(s.p.y / 1000).toFixed(2), 'm', 'height'], [(Math.hypot(s.v.x, s.v.z) / 1000).toFixed(2), 'm/s', 'speed'], [(Math.hypot(s.p.x, s.p.z) / 1000).toFixed(2), 'm', 'from take-off'], [(tiltOf(s.q) * 180 / PI).toFixed(0), '°', 'tilt']]; },
+      card() { const M = MODES[st.mode], sp = Math.hypot(s.v.x, s.v.z), tl = tiltOf(s.q) * 180 / PI, sticks = Math.abs(st.pit) > 2 || Math.abs(st.rol) > 2;
+        let what, cls = '';
+        if (s.crashed) { what = 'Crashed: it hit the floor tilted. Press Reset drone.'; cls = 'bad'; }
+        else if (s.landed) what = 'On the floor. ' + (MANUAL[st.mode] ? 'Raise the throttle above 50 % to take off.' : 'Push the throttle up to take off.');
+        else { const bits = [];
+          if (Math.abs(s.v.y) > 60) bits.push(s.v.y > 0 ? 'climbing' : 'sinking');
+          if (tl > 100) bits.push('upside down'); else if (tl > 8 && !sticks && !MODES[st.mode].lv) bits.push(`still tilted ${tl.toFixed(0)}°`);
+          if (sp > 60) bits.push(!sticks && st.mode !== 'pos' ? (st.wind ? 'drifting with the wind' : 'gliding on: nothing stops it') : !sticks ? 'braking to a stop' : 'flying');
+          else if (st.mode === 'pos' && s.hold) bits.push(st.wind ? 'leaning into the wind to hold its spot' : 'holding its spot');
+          if (!bits.length) bits.push(MODES[st.mode].ht ? 'hovering, holding its height' : 'hovering');
+          what = bits.join(', '); what = what.charAt(0).toUpperCase() + what.slice(1) + '.';
+          if (!MODES[st.mode].ps && sp > 60 && !sticks) cls = 'warn'; }
+        const ck = v => v ? '<b class="y">✓</b>' : '<span class="n">–</span>';
+        return `<b class="h">${M.name}</b>` + [['stick sets', M.stick]].map(([a, b]) => `<div class="kv"><span>${a}</span><b>${b}</b></div>`).join('') + `<div class="verdict ${cls}">${what}</div>` +
+          `<table class="fmt"><tr><th></th><th>levels</th><th>height</th><th>spot</th></tr>${ORDER.map(([k, n]) => `<tr class="${k === st.mode ? 'on' : ''}"><td>${n}</td><td>${ck(MODES[k].lv)}</td><td>${ck(MODES[k].ht)}</td><td>${ck(MODES[k].ps)}</td></tr>`).join('')}</table>` +
+          ''; }, liveCard: true,
+      tick(dt, t) {
+        const now = performance.now(), man = MANUAL[st.mode];
+        if (PAD.l.active || PAD.r.active) { if (PAD.l.active) { st.thr = Math.round(PAD.l.thr * 100); st.yaw = Math.round(PAD.l.x * 100); } if (PAD.r.active) { st.rol = Math.round(PAD.r.x * 100); st.pit = Math.round(PAD.r.y * 100); } fromPad = true; }
+        else fromPad = false;
+        // sticks you are not holding spring back to the middle; in the manual modes the throttle stays where you leave it, like an FPV radio
+        const e = {};
+        for (const k in MID) { const hd = held[k], busy = fromPad || hd === Infinity || now - (hd || 0) < SPRING_MS || (k === 'thr' && man); e[k] = busy ? st[k] : MID[k];
+          if (busy || st[k] === MID[k]) continue;
+          st[k] += (MID[k] - st[k]) * Math.min(1, 12 * dt); if (Math.abs(st[k] - MID[k]) < 0.6) st[k] = MID[k];
+          const c = $d('dbctl'), r = c && c.querySelector(`input[data-k="${k}"]`), o = c && c.querySelector(`b[data-o="${k}"]`), v = Math.round(st[k]);
+          if (r && +r.value !== v) r.value = v; if (o) o.textContent = fmt[k](v); }
+        const h = Math.min(dt, 0.05) / 4; for (let i = 0; i < 4; i++) { s.t += h; stepModel(h, e); }
+        // drone, floor and camera: the floor grid moves with the drone in whole cells, so it looks endless; the camera follows across
+        craft.position.set(s.p.x, FOOT_MM + s.p.y, s.p.z); craft.quaternion.copy(s.q);
+        floor.position.set(Math.round(s.p.x / CELL) * CELL, 0, Math.round(s.p.z / CELL) * CELL);
+        controls.target.lerp(V(s.p.x, s.p.y * 0.5 - 25, s.p.z), 1 - Math.exp(-dt * 2.5));
+        // motors: the power, plus the turn being asked for
+        const base = s.crashed ? 0 : clamp(s.T / GV * 0.5, 0, 1);
+        out = MIX.map(([d, fb, lr]) => s.crashed || (s.landed && s.T === 0) ? 0.04 : clamp(base - fb * rateIn[0] * 0.18 - lr * rateIn[1] * 0.18 - d * rateIn[2] * 0.12, 0.05, 1));
+        out.forEach((o, i) => { const sp = spin[SPIN_OF[i]]; sp.g.rotation.y += sp.sign * (3 + 30 * o) * dt; sp.pm.opacity = 0.82 * (1 - 0.7 * sm(0.4, 0.8, o)); sp.dm.material.opacity = 0.5 * sm(0.35, 0.8, o); });
+        // the take-off spot, and the wind as an arrow blowing at the drone
+        if (Math.hypot(s.p.x, s.p.z) < 1600) placeTag('fm-h', 'take-off spot', V(0, 20, 90), 'c');
+        windArrow.visible = !!st.wind; if (st.wind) { const P = V(s.p.x, FOOT_MM + s.p.y, s.p.z); windArrow.set(P.clone().add(V(-470, 0, 0)), P.clone().add(V(-230, 0, 0))); placeTag('fm-w', 'wind', P.clone().add(V(-360, 40, 0)), 'c'); }
+        S.thr = st.thr / 100; S.st.y = -(e.yaw / 100); S.st.p = e.pit / 100; S.st.r = e.rol / 100; S.st.z = (e.thr - 50) / 50; drawSticks();
+        _eu.setFromQuaternion(s.q, 'YXZ'); drawHz(-_eu.x, -_eu.z, tiltOf(s.q) > PI / 2); } };
+    // level horizon (an attitude indicator): sky and ground move with the drone, the orange aircraft marker stays fixed
+    function drawHz(pitch, roll, inverted) { const cv = document.getElementById('dbHorizon'); if (!cv) return; const c = cv.getContext('2d'), Sz = 150, k = cv.width / Sz; c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, Sz, Sz);
+      const cx = Sz / 2, cy = Sz / 2, R = Sz / 2 - 8, pd = pitch * 180 / PI, rd = roll * 180 / PI, PPD = 2.2, off = -clamp(pd, -60, 60) * PPD;
+      c.save(); c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.clip(); c.translate(cx, cy); c.rotate(-roll);
+      const sky = c.createLinearGradient(0, off - R * 1.6, 0, off); sky.addColorStop(0, '#2f6fd1'); sky.addColorStop(1, '#7fb4ee'); c.fillStyle = sky; c.fillRect(-Sz, off - Sz * 2, Sz * 2, Sz * 2);
+      const gr = c.createLinearGradient(0, off, 0, off + R * 1.6); gr.addColorStop(0, '#b07a45'); gr.addColorStop(1, '#6e4524'); c.fillStyle = gr; c.fillRect(-Sz, off, Sz * 2, Sz * 2);
+      c.strokeStyle = '#fff'; c.lineWidth = 2.2; c.beginPath(); c.moveTo(-Sz, off); c.lineTo(Sz, off); c.stroke();
+      c.lineWidth = 1.4; c.fillStyle = '#fff'; c.font = '700 8px ui-monospace, Menlo, monospace'; c.textBaseline = 'middle';
+      [-20, -10, 10, 20].forEach(a => { const y = off - a * PPD, w = a % 20 ? 14 : 24; c.beginPath(); c.moveTo(-w, y); c.lineTo(w, y); c.stroke(); c.textAlign = 'left'; c.fillText(String(Math.abs(a)), w + 3, y); c.textAlign = 'right'; c.fillText(String(Math.abs(a)), -w - 3, y); });
+      c.fillStyle = '#fff'; c.beginPath(); c.moveTo(0, -R + 12); c.lineTo(-5, -R + 20); c.lineTo(5, -R + 20); c.closePath(); c.fill(); c.restore();
+      c.save(); c.translate(cx, cy); c.strokeStyle = '#fff'; [-60, -45, -30, -20, -10, 0, 10, 20, 30, 45, 60].forEach(a => { const big = a % 30 === 0; c.lineWidth = big ? 2 : 1.3; c.save(); c.rotate(a * PI / 180); c.beginPath(); c.moveTo(0, -R + 1); c.lineTo(0, -R + (big ? 10 : 6)); c.stroke(); c.restore(); });
+      c.strokeStyle = '#111317'; c.lineWidth = 5; c.lineCap = 'round'; c.beginPath(); c.moveTo(-40, 0); c.lineTo(-15, 0); c.lineTo(-8, 7); c.moveTo(40, 0); c.lineTo(15, 0); c.lineTo(8, 7); c.stroke();
+      c.strokeStyle = '#ff5a1f'; c.lineWidth = 3; c.beginPath(); c.moveTo(-40, 0); c.lineTo(-15, 0); c.lineTo(-8, 7); c.moveTo(40, 0); c.lineTo(15, 0); c.lineTo(8, 7); c.stroke();
+      c.fillStyle = '#ff5a1f'; c.strokeStyle = '#111317'; c.lineWidth = 1.5; c.beginPath(); c.arc(0, 0, 3.2, 0, TAU); c.fill(); c.stroke(); c.restore();
+      c.strokeStyle = '#111317'; c.lineWidth = 8; c.beginPath(); c.arc(cx, cy, R + 3.5, 0, TAU); c.stroke(); c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 1; c.beginPath(); c.arc(cx, cy, R - 0.5, 0, TAU); c.stroke();
+      const tx = document.getElementById('dbHzTxt'); if (tx) { const lv = !inverted && Math.abs(pd) < 2 && Math.abs(rd) < 2, msg = inverted ? 'upside down' : lv ? 'level' : `pitch ${pd > 0 ? '↓' : '↑'}${Math.abs(pd).toFixed(0)}° · roll ${rd > 0 ? '→' : '←'}${Math.abs(rd).toFixed(0)}°`;
+        if (tx.textContent !== msg) tx.textContent = msg; tx.classList.toggle('lvl', lv); } }
+    // the mode table in the info card
+    { const css = document.createElement('style'); css.textContent = '#dbcard table.fmt{width:100%;border-collapse:collapse;margin:8px 0 2px;font-size:11px}#dbcard table.fmt th{font-weight:600;color:#111317;opacity:.7;padding:2px 3px;text-align:center}#dbcard table.fmt td{padding:3px 3px;text-align:center;border-top:1px solid rgba(17,19,23,.12)}#dbcard table.fmt th:first-child,#dbcard table.fmt td:first-child{text-align:left}#dbcard table.fmt tr.on td{background:#F6B027;font-weight:700}#dbcard table.fmt .y{color:#1d7a43;font-weight:800}#dbcard table.fmt tr.on .y{color:#111317}#dbcard table.fmt .n{opacity:.45}'; document.head.appendChild(css); }
+    return me; })());
+
+  // ---------- 8. Flight time
   SECTIONS.push((() => {
     const st = { cells: 6, mah: 1300, dry: 450, eff: 2.5, sty: 1.4 };
     const EFF = [[2, '3" · 2 g/W'], [2.5, '5" · 2.5 g/W'], [4.5, '7" · 4.5 g/W'], [7, '10"+ · 7 g/W']], STY = [[1, 'Hover'], [1.4, 'Cruise'], [2.5, 'Hard flying']];
