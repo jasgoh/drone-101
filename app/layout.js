@@ -1,4 +1,5 @@
 import "./globals.css";
+import Feedback from "./Feedback";
 
 export const metadata = { title: "Drones 101", description: "Build your first quadcopter" };
 
@@ -20,7 +21,7 @@ export default function RootLayout({ children }) {
         {/* first visit of this browser session: mark the page so the Start here intro covers the whole screen from the very first paint */}
         <script dangerouslySetInnerHTML={{ __html: "try{if(sessionStorage.getItem('d101-intro-full')!=='seen'&&!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.dataset.intro='full'}catch(e){}" }} />
       </head>
-      <body>{children}</body>
+      <body>{children}<Feedback /></body>
     </html>
   );
 }
