@@ -114,14 +114,11 @@ export default function Feedback() {
     const done = () => { sent.push(now); setState({ kind: "ok", text: "Thanks! Your message is on its way." }); setMessage(""); setTopic(""); setEmail(""); };
     if (hp) { done(); return; }   // a bot filled the hidden field: act as if sent, send nothing
     setState({ kind: "sending", text: "" });
-    const cur = document.querySelector('.hd .tab[aria-current="page"]');
-    const page = cur ? cur.textContent.replace(/new$/i, "").trim() : "";
     const body = new FormData();   // plain form data: the browser sends it straight away, with no extra permission check first
     body.append("access_key", ACCESS_KEY);
     body.append("subject", `Drones 101 feedback: ${topic || "General"}`);
     body.append("from_name", "Drones 101 feedback tab");
     body.append("Topic", topic || "General");
-    body.append("Page", page || "(unknown)");
     body.append("message", msg);
     if (mail) body.append("email", mail);   // Web3Forms makes this the reply-to address
     try {
